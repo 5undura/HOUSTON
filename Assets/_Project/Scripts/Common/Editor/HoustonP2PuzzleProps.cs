@@ -9,7 +9,7 @@ using UnityEngine;
 // HOUSTON: P2 퍼즐 장치 소품 (2026-11-29)
 //  - P2_VesselBoard_01 : 미귀환 탐사선 현황판 (Lamp_1..7 자식 = 상태등, 코드에서 색 변경)
 //  - P2_CoordKeypad_01 : 좌표 입력 키패드 (Key_* 자식마다 BoxCollider → 레이캐스트로 누름)
-//  - P2_Whiteboard_01  : 기존 프리팹을 관제실 빈 바닥에 배치
+//  - P2_Whiteboard_01  : 기존 프리팹을 관제실 NE 벽에 붙여 배치 (11/29: 그 벽의 메인프레임 2·서버랙 1은 씬에서 삭제함)
 // 메뉴 한 번으로 텍스처·머티리얼·프리팹을 만들고, 열린 씬의 P2_Bunker 아래 "Puzzle" 그룹에 배치한다.
 // 배치 위치는 벽·가구에 임시 MeshCollider를 달고 레이캐스트/겹침 검사로 찾는다 (끝나면 지움).
 // 결과 요약은 Console 과 Logs/houston_p2_puzzle.txt 에 남긴다.
@@ -22,8 +22,6 @@ public static class HoustonP2PuzzleProps
     const string BaseMat = Materials + "M_P2_MedPod_01.mat";
     static readonly string[] Names = { "P2_VesselBoard_01", "P2_CoordKeypad_01", "P2_Clue_Manual_R1_01", "P2_Clue_Manual_R3_01", "P2_Clue_Manual_R5_01" };
 
-    static readonly Vector3 Chair = new Vector3(-0.52f, 0.1f, -0.57f);
-    static readonly Vector3 ChairLook = new Vector3(-2.39f, 0f, -2.44f);   // 가운데 CRT(SW) 방향
 
     static StringBuilder log;
     static HashSet<Collider> tempSet;
@@ -154,32 +152,21 @@ public static class HoustonP2PuzzleProps
 
             // 키패드(P2_CoordKeypad_01): 구현설계상 좌표는 터미널 `nav`로 입력하므로 배치하지 않음. 프리팹만 남겨 둠 (스트레치용)
 
-            var look = (ChairLook - new Vector3(Chair.x, 0, Chair.z)).normalized;
-            // 화이트보드 (이동식, 2.1×2.6m): 관제실 의자 뒤쪽 빈 바닥, 의자를 바라보게
+            // 화이트보드 (이동식, 2.1×2.6m): 관제실 NE 벽(room1/Cube (6)) 보이는 구간 가운데 (2.20, 2.44)에 뒷다리가 닿게 붙임
             if (wb != null)
             {
-                var back = -look; Vector3 best = Vector3.zero; float bestScore = -9; Quaternion bestRot = Quaternion.identity;
-                for (float x = -2.6f; x <= 2.6f; x += 0.1f)
-                    for (float z = -2.6f; z <= 2.6f; z += 0.1f)
-                    {
-                        var p = new Vector3(x, 0.1f, z);
-                        var d = p - Chair; d.y = 0;
-                        if (d.magnitude < 2.0f) continue;
-                        if (x > 1.4f && Mathf.Abs(z) < 1.1f) continue;          // 복도 해치로 가는 길
-                        var rot = Quaternion.LookRotation(-d.normalized);
-                        var c = p + Vector3.up * 1.34f;
-                        if (Overlap(c, new Vector3(1.12f, 1.22f, 0.48f), rot).Length > 0) continue;
-                        float s = Vector3.Dot(d.normalized, back) - 0.15f * Mathf.Abs(d.magnitude - 2.4f);
-                        if (s > bestScore) { bestScore = s; best = p; bestRot = rot; }
-                    }
-                if (bestScore > -9)
+                var center = new Vector3(2.20f, 1.3f, 2.44f);
+                var n = new Vector3(0.7071f, 0, 0.7071f);                  // 방 안쪽 → 벽 방향
+                if (Ray(center - n * 1.0f, n, 3f, out var hw))
                 {
+                    var zmin = wb.GetComponentInChildren<MeshFilter>().sharedMesh.bounds.min.z;   // 뒤쪽 끝 (음수)
+                    var p = hw.point + n * (zmin - 0.01f); p.y = 0.1f;
                     var g = (GameObject)PrefabUtility.InstantiatePrefab(wb, group);
-                    g.transform.position = best; g.transform.rotation = bestRot;
+                    g.transform.position = p; g.transform.rotation = Quaternion.LookRotation(-n);
                     ApplyMemo(g);
-                    log.AppendLine($"Whiteboard → {best} yaw {bestRot.eulerAngles.y:0}");
+                    log.AppendLine($"Whiteboard → {p} (벽 {hw.collider.name})");
                 }
-                else log.AppendLine("Whiteboard: 빈 바닥을 못 찾음");
+                else log.AppendLine("Whiteboard: 관제실 NE 벽을 못 찾음");
             }
         }
         finally
