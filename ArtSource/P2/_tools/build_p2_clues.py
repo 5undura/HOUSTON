@@ -296,10 +296,10 @@ def small_papers():
         A.rect("photo2", 0.33, 0.24 + k * 0.08, 0.6, 0.25 + k * 0.08, (50, 50, 54), amp=0)
     A.fill("badge", (214, 214, 208), amp=3, grad=0, speck=0, grime=0.1, seed=98)
     A.rect("badge", 0, 0, 1, 0.22, (60, 130, 130))
-    A.text("badge", 0.12, 0.05, "EX-07", (230, 236, 230))
+    A.text("badge", 0.06, 0.05, "OP-2217", (230, 236, 230))     # 2026-11-29: SEQ02 login ID (구현설계)
     A.rect("badge", 0.1, 0.3, 0.45, 0.68, (110, 112, 116))
     A.rect("badge", 0.2, 0.36, 0.35, 0.5, (60, 60, 64)).rect("badge", 0.15, 0.5, 0.4, 0.68, (60, 60, 64))
-    textbars(A, "badge", 0.52, 0.32, 0.92, 0.66, 3, (60, 60, 60), seed=99)
+    A.text("badge", 0.52, 0.32, "CLR", (60, 60, 60)); A.text("badge", 0.62, 0.52, "B", (150, 40, 36))   # CLEARANCE B
     for i in range(10):
         A.rect("badge", 0.12 + i * 0.075, 0.76, 0.12 + i * 0.075 + (0.04 if i % 3 else 0.02), 0.92, (30, 30, 30), amp=0)
     A.fill("clip", (150, 152, 150), amp=5, grad=20, speck=0, grime=0, seed=100)

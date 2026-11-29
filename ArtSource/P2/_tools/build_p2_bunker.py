@@ -84,6 +84,8 @@ SCR_MAT = H.make_material(bpy, "M_COM_Screen_01", scr_img, emissive=True)
 def screen_obj(name, x0, x1, z0, z1, y, parent):
     m = H.Mesh(); quad_front(m, x0, x1, z0, z1, y, "scr")
     o = H.build_object(bpy, sc, name, m, scr, SCR_MAT, parent=parent, pivot=((x0 + x1) / 2, y, (z0 + z1) / 2))
+    # 2026-11-29: 화면 UV를 0~1 전체로 (코드가 RenderTexture를 그대로 입힐 수 있게)
+    o.data.uv_layers[0].data.foreach_set('uv', [0, 0, 1, 0, 1, 1, 0, 1])
     return o, m
 
 
