@@ -215,9 +215,10 @@ def uplink_frame(out):
 def vital_frame(out):
     s = C(320, 236, (4, 10, 14))
     _header(s, "VITAL MONITOR", "CREW 00 / EX-07")
-    s.text(6, 18, "P2 VITAL", CYAN)
-    s.frame(6, 27, 314, 43, CYAN)                        # 막대 자리
-    for k in range(1, 10): s.line(6 + k * 308 // 10, 44, 6 + k * 308 // 10, 46, DIM)
+    # 노션 기획: P2 체력은 보이지 않음 → 체력 막대 대신 우주선 시스템 상태 3칸 (SEQ04 POWER LOST 표시용, 글자는 코드)
+    s.text(6, 18, "SHIP SYSTEMS", CYAN)
+    for k, t in enumerate(("POWER", "NAV", "COMM")):
+        x0 = 6 + k * 103; s.frame(x0, 27, x0 + 99, 46, CYAN); s.text(x0 + 3, 30, t, DIM)
     s.text(6, 52, "PILOT BIOSIGNAL", GREEN)
     gx0, gy0, gx1, gy1 = 6, 61, 314, 171                 # 파형 자리
     for x in range(gx0, gx1, 11): s.line(x, gy0, x, gy1, (12, 30, 28))
@@ -266,6 +267,12 @@ def starmap(out):
         x = ox + int(rng.uniform(1.6, 5.4) * cs); y = oy + int(rng.uniform(4.6, 5.4) * cs + (x - ox) * 0.12)
         s.px(x, y, (120, 100, 70))
     s.text(ox + 5 * cs + 4, oy + int(5.5 * cs), "BELT", (150, 120, 80))
+    # SEQ05 잔해 지대: D-4 → E-4 직선 항로 위 (경로 새로고침하면 D-5 → E-5로 돌아감)
+    dx0, dy0 = _cell(ox, oy, cs, "D", 4); dx1, dy1 = _cell(ox, oy, cs, "E", 4)
+    for _ in range(26):
+        x = int(rng.uniform(dx0 + 4, dx1 - 2)); y = int(rng.uniform(dy0 - 7, dy0 + 7))
+        s.px(x, y, RED); s.px(x + 1, y + 1, RED)
+    s.text(dx0 + 2, dy0 + 9, "DEBRIS", RED)
     # 고정 표식
     ex, ey = _cell(ox, oy, cs, "B", 1); s.circle(ex, ey, 4, CYAN); s.circle(ex, ey, 2, CYAN); s.text(ex + 6, ey - 2, "EARTH", CYAN)
     ax, ay = _cell(ox, oy, cs, "E", 4); s.circle(ax, ay, 4, AMBER); s.text(ax + 6, ay - 2, "KE-442", AMBER)
@@ -287,7 +294,9 @@ def starmap(out):
     # 따로 쓰는 아이콘 12×12
     for name, draw in (("Ship", lambda c: (c.line(6, 1, 6, 10, GREEN), c.line(2, 6, 10, 6, GREEN), c.line(3, 9, 9, 9, GREEN))),
                        ("Debris", lambda c: (c.line(2, 2, 9, 9, RED), c.line(2, 9, 9, 2, RED))),
-                       ("Plan", lambda c: (c.circle(6, 6, 4, CYAN), c.px(6, 6, CYAN)))):
+                       ("Plan", lambda c: (c.circle(6, 6, 4, CYAN), c.px(6, 6, CYAN))),
+                       ("Warn", lambda c: (c.line(6, 1, 1, 10, RED), c.line(6, 1, 11, 10, RED), c.line(1, 10, 11, 10, RED),
+                                           c.line(6, 4, 6, 7, RED), c.px(6, 9, RED)))):
         c = C(12, 12, (0, 0, 0)); draw(c); c.save(os.path.join(out, "UI_P2_Icon_%s_01.png" % name))
 
 
@@ -336,7 +345,128 @@ def asteroid_chart(out):
     s.crt(scan=0.86, vign=0.28); s.save(os.path.join(out, "UI_P2_Screen_AsteroidChart_01.png"))
 
 
-FRAMES = (terminal_bg, uplink_frame, vital_frame, starmap, asteroid_chart)
+# ── 2순위 화면 (2026-11-29, 구현설계 노션 개정판 값 = 확정값으로 사용)
+LOADS = ("LIFE", "NAV", "COMM", "ENG")
+RULES = ("TOTAL = 20 EXACTLY", "LIFE >= 6  (1 CREW)", "ENG  = 6  (BURN ACTIVE)", "COMM >= 3 (KEEP LINK)", "NAV >= COMM + 2")
+
+
+def power_model(out):
+    """SEQ07 전력 모델 (SW CRT 448x232). 막대 높이·현재 값은 코드가 그림. 조건 5줄은 확정값이라 그려 둠"""
+    s = C(448, 232, (10, 10, 6))
+    _header(s, "POWER BUS MODEL", "B-07 ENG")
+    ox, oy, bw, gap, hh = 28, 30, 34, 18, 170       # 막대 4개, 눈금 0~10 (1칸 17px)
+    for v in range(11):
+        y = oy + hh - v * 17; s.line(ox - 4, y, ox + 4 * (bw + gap), y, (40, 36, 16), dash=2); s.text(ox - 14, y - 2, str(v), DIM)
+    for k, t in enumerate(LOADS):
+        x = ox + 6 + k * (bw + gap); s.frame(x, oy, x + bw, oy + hh + 1, AMBER); s.text(x + bw // 2 - s.tw(t) // 2, oy + hh + 6, t, AMBER)
+    s.text(ox + 4 * (bw + gap) - 60, 18, "LOAD 0-10", DIM)
+    px0 = 240
+    s.frame(px0, 16, 444, 228, (70, 60, 20))
+    s.text(px0 + 4, 20, "BUS CAPACITY", WHITE); s.tag(px0 + 4 + s.tw("BUS CAPACITY ") + 4, 20, "20", AMBER)
+    s.line(px0 + 2, 28, 442, 28, (70, 60, 20))
+    s.text(px0 + 4, 34, "CONSTRAINTS", AMBER)
+    for k, t in enumerate(RULES): s.text(px0 + 8, 46 + k * 11, t, WHITE)
+    s.text(px0 + 4, 108, "SEE LOAD RULE SHEET", RED); s.text(px0 + 4, 118, "BEFORE ADJUSTING.", RED)
+    s.frame(px0 + 4, 132, 440, 224, (70, 60, 20)); s.text(px0 + 8, 136, "TOTAL / STATUS", WHITE)   # 코드가 채울 칸
+    s.crt(scan=0.86, vign=0.28); s.save(os.path.join(out, "UI_P2_Screen_PowerModel_01.png"))
+
+
+PLANETS = ("KE-442B", "KE-447C", "KE-447D", "KE-451A", "KE-460E")
+
+
+def planet_info(out):
+    """SEQ06 행성 정보 (SW CRT 448x232). 왼쪽 목록, 오른쪽 상세(썸네일 64 + 수치 4줄, 값은 코드)"""
+    s = C(448, 232, (6, 8, 16))
+    _header(s, "PLANET DATABASE", "KE SYSTEMS")
+    s.frame(4, 16, 150, 228, (40, 60, 110)); s.text(8, 20, "INDEX", WHITE); s.line(6, 27, 148, 27, (40, 60, 110))
+    for k, t in enumerate(PLANETS):
+        y = 34 + k * 18; s.frame(8, y, 146, y + 14, (30, 44, 80)); s.text(12, y + 5, t, BLUE)
+    s.text(8, 132, "SELECT: PLANET <ID>", DIM)
+    s.frame(156, 16, 444, 228, (40, 60, 110)); s.text(160, 20, "DETAIL", WHITE); s.line(158, 27, 442, 27, (40, 60, 110))
+    s.frame(162, 34, 230, 102, (60, 90, 150))         # 썸네일 64x64 자리 (안쪽 163..229)
+    for k, t in enumerate(("GRAVITY", "MEAN TEMP", "PRESSURE", "MASS CLASS")):
+        y = 38 + k * 16; s.text(240, y, t, BLUE); s.frame(300, y - 3, 440, y + 9, (30, 44, 80))
+    s.text(162, 110, "APPEARANCE", BLUE); s.frame(162, 118, 440, 150, (30, 44, 80))
+    s.text(162, 158, "HABITABILITY: SEE WHITEBOARD", AMBER)
+    s.frame(162, 168, 440, 224, (30, 44, 80)); s.text(166, 172, "NOTES", DIM)
+    s.crt(scan=0.86, vign=0.3); s.save(os.path.join(out, "UI_P2_Screen_PlanetInfo_01.png"))
+    # 썸네일 64x64 (컬러 유지: mono 테마를 잠깐 끔)
+    global THEME
+    keep = THEME; THEME = "color"
+    rng = np.random.default_rng(11)
+    def planet(name, base, band, moons=0, ring=False, crater=False, ice=False):
+        c = C(64, 64, (2, 3, 8))
+        for _ in range(30): c.px(int(rng.integers(0, 64)), int(rng.integers(0, 64)), (90, 90, 110))
+        yy, xx = np.mgrid[0:64, 0:64]; r = 22; cx = cy = 32
+        d = np.sqrt((xx - cx) ** 2 + (yy - cy) ** 2); m = d < r
+        lit = np.clip(1.15 - ((xx - cx + 9) ** 2 + (yy - cy + 9) ** 2) / (2.2 * r * r), 0.25, 1.15)
+        col = np.array(base, float)[None, None, :] * lit[..., None]
+        if band:
+            bands = (np.sin((yy - cy) / 3.0 + np.sin(xx / 7.0)) > 0.4)[..., None]
+            col = np.where(bands, col * 0.78 + np.array(band) * 0.22 * lit[..., None], col)
+        if crater:
+            for _ in range(7):
+                kx, ky, kr = rng.integers(16, 48), rng.integers(16, 48), rng.integers(2, 5)
+                col = np.where((((xx - kx) ** 2 + (yy - ky) ** 2) < kr * kr)[..., None], col * 0.72, col)
+        if ice:
+            col = np.where(((np.sin(xx * 0.9 + yy * 0.4) > 0.85) & m)[..., None], col * 0.82, col)
+        c.a = np.where(m[..., None], col, c.a)
+        if ring:
+            for t in range(400):
+                a = 2 * math.pi * t / 400
+                for rr in (31, 30, 28):
+                    x = cx + rr * math.cos(a); y = cy + rr * 0.32 * math.sin(a)
+                    if math.sin(a) < 0 and (x - cx) ** 2 + (y - cy) ** 2 < r * r: continue
+                    c.px(round(x), round(y), (150, 170, 160))
+        for k in range(moons):
+            mx, my = (54, 12) if k == 0 else (8, 50)
+            c.circle(mx, my, 2, (180, 175, 165)); c.px(mx, my, (180, 175, 165))
+        c.crt(scan=0.9, vign=0.15, glow=False); c.save(os.path.join(out, "UI_P2_Planet_%s_01.png" % name))
+    planet("KE442b", (150, 80, 50), (110, 60, 40), moons=2, crater=True)
+    for n in ("KE447c", "KE447d"):                      # 사진으로는 구분 불가 → 같은 그림
+        rng = np.random.default_rng(23); planet(n, (70, 150, 140), (40, 110, 110), moons=2, ring=True)
+    planet("KE451a", (120, 120, 118), None, crater=True)
+    planet("KE460e", (205, 215, 225), None, moons=1, ice=True)
+    THEME = keep
+
+
+SLING = (("II", "0.5-1.5G", ("900/8", "1400/11", "2000/15")),
+         ("III", "1.5-3.0G", ("2400/12", "3200/18", "4100/25")),
+         ("IV", ">3.0G", ("5200/20", "6800/27", "8500/34")))
+
+
+def orbit(out):
+    """SEQ06 중력 도움 궤도 (SW CRT 448x232). 그림 + 표 3x3 (확정값)"""
+    s = C(448, 232, (6, 8, 16))
+    _header(s, "GRAVITY ASSIST  CALC", "RETURN PLAN")
+    cx, cy = 96, 128
+    s.circle(cx, cy, 26, (200, 120, 220)); s.circle(cx, cy, 25, (200, 120, 220)); s.text(cx - 12, cy - 2, "B", (200, 120, 220))
+    for r in (40, 54): s.circle(cx, cy, r, (40, 40, 80))
+    pts = []
+    for k in range(60):                                  # 들어와서 휘어 나가는 궤도
+        t = -1.6 + 3.2 * k / 59
+        x = cx + 46 * math.cos(t) * (1 + 0.9 * abs(t) ** 1.6); y = cy + 46 * math.sin(t) * (1 + 0.5 * abs(t))
+        pts.append((round(x), round(y)))
+    for (x0, y0), (x1, y1) in zip(pts, pts[1:]): s.line(x0, y0, x1, y1, CYAN, dash=3)
+    px, py = pts[30]; s.circle(px, py, 3, AMBER); s.text(px + 6, py - 2, "PERIAPSIS", AMBER)
+    bx, by = pts[34]; s.rect(bx - 1, by - 1, bx + 2, by + 2, RED); s.text(bx + 6, by + 2, "BURN", RED)
+    s.text(8, 212, "ALT KM / BURN SEC", DIM)
+    tx = 200
+    s.frame(tx, 16, 444, 228, (40, 60, 110)); s.text(tx + 4, 20, "SLINGSHOT TABLE", WHITE); s.line(tx + 2, 27, 442, 27, (40, 60, 110))
+    cols = ("<10", "10-14", ">14")
+    s.text(tx + 6, 34, "MASS", BLUE); s.text(tx + 6, 42, "CLASS", BLUE); s.text(tx + 92, 32, "APPROACH KM/S", BLUE)
+    for i, t in enumerate(cols): s.text(tx + 70 + i * 58, 44, t, BLUE)
+    for j, (cls, g, vals) in enumerate(SLING):
+        y = 56 + j * 22; s.line(tx + 4, y - 3, 440, y - 3, (30, 44, 80))
+        s.text(tx + 6, y + 2, cls, WHITE); s.text(tx + 6, y + 10, g, DIM)
+        for i, v in enumerate(vals): s.text(tx + 70 + i * 58, y + 5, v, GREEN)
+    s.text(tx + 6, 128, "NO RESUPPLY (C/D): BURN +2 SEC", AMBER)
+    s.text(tx + 6, 140, "BEARING: READ ON STAR MAP", BLUE)
+    s.frame(tx + 4, 152, 440, 224, (30, 44, 80)); s.text(tx + 8, 156, "PLOT INPUT", WHITE)       # 코드가 채울 칸
+    s.crt(scan=0.86, vign=0.3); s.save(os.path.join(out, "UI_P2_Screen_Orbit_01.png"))
+
+
+FRAMES = (terminal_bg, uplink_frame, vital_frame, starmap, asteroid_chart, power_model, planet_info, orbit)
 
 if __name__ == "__main__":
     out = sys.argv[1] if len(sys.argv) > 1 else "."
