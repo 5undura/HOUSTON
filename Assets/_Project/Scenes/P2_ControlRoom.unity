@@ -23605,7 +23605,11 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
+<<<<<<< Updated upstream
   - {fileID: 2100000, guid: 05f119d8b9fd1493d942b1afba487145, type: 2}
+=======
+  - {fileID: 2100000, guid: c8e948ba7a0b25346bdac605d7aba50a, type: 2}
+>>>>>>> Stashed changes
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -24893,7 +24897,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 7741dda68ea2ed647aa70519fe6315a4, type: 2}
+  - {fileID: 2100000, guid: 479e7e3b1fd159e44ac20ac8d05ccd62, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
