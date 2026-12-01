@@ -1,0 +1,44 @@
+﻿%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 18977aceb0d15e2449cac37b1b03a162, type: 3}
+  m_Name: P1_Demo
+  m_EditorClassIdentifier: Assembly-CSharp::Houston.P1.P1MissionProfile
+  settings:
+    yellowStartsOpen: 0
+    blackStartsInB: 0
+    redFaultLamp: 0
+    ke442b:
+      gravity: 0.72
+      temperature: -38
+      pressure: 0.3
+    ke447c:
+      gravity: 2.1
+      temperature: 12
+      pressure: 2.4
+    ke447d:
+      gravity: 1.24
+      temperature: -12
+      pressure: 1.1
+    visitKe447d: 0
+    approachKms: 12
+    shiftUpperBeltRock: 0
+    resetBeltOnCollision: 0
+    outageAfterFirstScan: 1
+    driftToD5InsteadOfD4: 0
+    usePlanetAForRefuel: 0
+    boundaryGravityUsesClassII: 0
+    initialLife: 8
+    initialNav: 7
+    initialComm: 3
+    countdownSeconds: 3
+    restartWindowSeconds: 2
+    restrictContactLossToFinalBurn: 0

@@ -1,0 +1,233 @@
+using System;
+using TMPro;
+using UnityEngine;
+using UnityEngine.Events;
+
+namespace Houston.P1
+{
+    [DisallowMultipleComponent]
+    public sealed class P1Mission : MonoBehaviour
+    {
+        [Header("SEQ 01 handoff")]
+        [SerializeField] private P1LocationConfirm location;
+        [SerializeField] private P1MissionProfile profile;
+        [SerializeField] private P1Scenario scenario = new P1Scenario();
+        [Header("Navigation")]
+        [SerializeField] private TMP_Text positionText;
+        [SerializeField] private TMP_Text flightText;
+        [SerializeField] private Renderer flightLamp;
+        [Header("System PC and repair panel")]
+        [SerializeField] private TMP_InputField codeInput;
+        [SerializeField] private TMP_Text systemText;
+        [SerializeField] private TMP_Text repairText;
+        [SerializeField] private Renderer repairLamp;
+        [SerializeField] private TMP_Text sampleText;
+        [SerializeField] private TMP_Text feedbackText;
+        [Header("Optional ending cues")]
+        [SerializeField] private UnityEvent onReturned = new UnityEvent();
+        [SerializeField] private UnityEvent onOverload = new UnityEvent();
+        [SerializeField] private UnityEvent onContactLost = new UnityEvent();
+
+        public P1MissionState State { get; private set; }
+        public event Action Changed;
+        private MaterialPropertyBlock lampProperties;
+        private int selectedWire;
+        private P1Ending shownEnding;
+        private string pcPage = "STATUS";
+
+        private void Awake()
+        {
+            if (profile != null) scenario = profile.settings;
+            State = new P1MissionState(scenario);
+            lampProperties = new MaterialPropertyBlock();
+        }
+
+        private void OnEnable()
+        {
+            if (codeInput != null) codeInput.onSubmit.AddListener(SubmitText);
+        }
+
+        private void Start()
+        {
+            if (location == null)
+                Debug.LogError("[HOUSTON P1] Assign the working SEQ 01 Location Confirm to P1Mission.", this);
+            Refresh();
+        }
+
+        private void OnDisable()
+        {
+            if (codeInput != null) codeInput.onSubmit.RemoveListener(SubmitText);
+        }
+
+        private void Update()
+        {
+            // The old event is private. Observing its public result also handles a late-enabled mission.
+            if (State.Stage == P1Stage.Location && location != null && location.HasConfirmedPosition)
+            {
+                State.Begin(location.ConfirmedSector);
+                Refresh();
+            }
+            else if (State.Tick(Time.unscaledDeltaTime)) Refresh();
+        }
+
+        public void MoveNorth() => Move(P1Direction.North);
+        public void MoveEast() => Move(P1Direction.East);
+        public void MoveSouth() => Move(P1Direction.South);
+        public void MoveWest() => Move(P1Direction.West);
+        private void Move(P1Direction direction) => Run(() => State.Move(direction));
+
+        public void ReadError()
+        {
+            pcPage = "FAULT";
+            Run(State.ReadError);
+        }
+
+        public void CheckStatus()
+        {
+            pcPage = "STATUS";
+            Refresh();
+        }
+
+        public void ScanPlanet() => Run(State.Scan);
+        public void RestartSystem() => Run(State.Restart);
+        public void CommitPower() => Run(State.CommitPower);
+        public void ConfirmUplink() => Run(State.ConfirmUplink);
+        public void ReportControlLost() => Run(State.ReportContactLost);
+        internal void RecordSitePhoto() => Run(State.RecordSitePhoto);
+
+        public void SubmitCode()
+        {
+            if (codeInput == null)
+            {
+                Debug.LogWarning("[HOUSTON P1] Assign the PC code input.", this);
+                return;
+            }
+            SubmitText(codeInput.text);
+        }
+
+        private void SubmitText(string value)
+        {
+            if (State.Stage == P1Stage.Ending) return;
+            State.SubmitCode(value);
+            if (codeInput != null) codeInput.SetTextWithoutNotify("");
+            Refresh();
+        }
+
+        // String argument permits both digit keys and the planet report letters/hyphen.
+        public void TypeKey(string key)
+        {
+            if (codeInput != null && codeInput.interactable && !string.IsNullOrEmpty(key))
+                codeInput.text += key;
+        }
+
+        public void ClearInput()
+        {
+            if (codeInput != null) codeInput.SetTextWithoutNotify("");
+        }
+
+        // Physical labels and UnityEvent arguments are 1-based.
+        public void SelectWire(int number)
+        {
+            if (number < 1 || number > P1MissionState.WireNames.Length) return;
+            selectedWire = number - 1;
+            Refresh();
+        }
+
+        public void CutWire() => Run(() => State.OperateWire(selectedWire, 0));
+        public void ConnectTerminal(int number) => Run(() => State.OperateWire(selectedWire, number));
+        public void ToggleSwitch(int number) => Run(() => State.ToggleSwitch(number - 1));
+        public void ReplaceFuse(int number) => Run(() => State.ReplaceFuse(number - 1));
+        public void TurnKnob(int number)
+        {
+            if (number >= 1 && number <= 3) StepSlider(number);
+        }
+
+        public void StepSlider(int number)
+        {
+            if (number < 1 || number > 4) return;
+            int i = number - 1;
+            Run(() => State.SetLoad(i, State.Slider(i) + (State.Switch(1) ? 1 : -1)));
+        }
+
+        internal void SetSlider(int number, float level) =>
+            Run(() => State.SetLoad(number - 1, Mathf.RoundToInt(level)));
+
+        private void Run(Action action)
+        {
+            if (State.Stage == P1Stage.Ending) return;
+            action();
+            Refresh();
+        }
+
+        private static void Label(TMP_Text text, string value)
+        {
+            if (text != null) text.text = value;
+        }
+
+        private void Refresh()
+        {
+            // SEQ 01 owns the original coordinate display until confirmation.
+            if (State.Stage != P1Stage.Location)
+                Label(positionText, $"CURRENT SECTOR: {State.Position}");
+            Label(flightText, $"{State.FlightStatus}\nRADAR: {State.Radar()}");
+            if (flightLamp != null)
+            {
+                Color color = State.Moving ? Color.yellow : State.InFlight ? Color.green : Color.red;
+                PaintLamp(flightLamp, color);
+            }
+            if (repairLamp != null)
+                PaintLamp(repairLamp, State.Stage != P1Stage.Diagnosis || State.CircuitReady ? Color.green :
+                    (scenario.redFaultLamp ? Color.red : new Color(1f, .48f, .04f)));
+            string title = State.Stage == P1Stage.Ending ? $"ENDING {(int)State.Ending:00}" :
+                $"SEQ {(int)State.Stage:00} / {State.Stage}";
+            string sync = State.SyncArmed ? (State.SyncCount > 0 ? $"SYNC {State.SyncCount}" : "GO - RESTART") : "";
+            string system = pcPage == "FAULT" ? $"FAULT: {State.Fault}" :
+                $"FLIGHT: {State.FlightStatus}\nACTIVE FAULT: {State.Fault}";
+            if (State.Stage == P1Stage.Emergency)
+                system += $"\nTOTAL {State.Total} / 20   VIOLATIONS {State.Overloads}/{P1MissionState.MaxOverloads}" +
+                    $"\nLIFE {State.Slider(0)}  NAV {State.Slider(1)}  COMM {State.Slider(2)}  ENG {State.Slider(3)}";
+            Label(systemText, $"{title}\n{system}\n{State.Prompt} {sync}\n{State.Message}");
+            Label(sampleText, State.SurveyLog);
+            Label(feedbackText, State.Message);
+            Label(repairText, RepairReadout());
+            if (codeInput != null)
+                codeInput.interactable = State.Stage == P1Stage.Diagnosis || State.InSurvey ||
+                    State.Stage == P1Stage.Emergency;
+            Changed?.Invoke();
+            if (State.Ending == P1Ending.None || State.Ending == shownEnding) return;
+            shownEnding = State.Ending;
+            switch (shownEnding)
+            {
+                case P1Ending.Returned: onReturned.Invoke(); break;
+                case P1Ending.Overload: onOverload.Invoke(); break;
+                case P1Ending.ContactLost: onContactLost.Invoke(); break;
+            }
+        }
+
+        private string RepairReadout()
+        {
+            string wires = "";
+            for (int i = 0; i < P1MissionState.WireNames.Length; i++)
+            {
+                int terminal = State.Wire(i);
+                wires += $"{(selectedWire == i ? ">" : " ")}{P1MissionState.WireNames[i]}: " +
+                    (terminal == 0 ? "OPEN" : $"{(char)('A' + terminal - 1)} / T{terminal}") + "\n";
+            }
+            string lamp = State.Stage == P1Stage.Diagnosis && !State.CircuitReady ? State.Lamp : "--";
+            return $"{wires}LAMP {lamp}   MAIN {Bit(0)}\nSW2 {Bit(1)}   SW3 {Bit(2)}\n" +
+                $"KNOB: {State.Knob(0)} {State.Knob(1)} {State.Knob(2)}\n" +
+                $"SLIDE: {State.Slider(0)} {State.Slider(1)} {State.Slider(2)} {State.Slider(3)}\n" +
+                $"FUSE: {(State.Fuse(0) ? "OK" : "BLOWN")} / {(State.Fuse(1) ? "OK" : "BLOWN")}";
+        }
+
+        private string Bit(int i) => State.Switch(i) ? "ON" : "OFF";
+
+        private void PaintLamp(Renderer lamp, Color color)
+        {
+            lamp.GetPropertyBlock(lampProperties);
+            lampProperties.SetColor("_BaseColor", color);
+            lampProperties.SetColor("_Color", color);
+            lamp.SetPropertyBlock(lampProperties);
+        }
+    }
+}
