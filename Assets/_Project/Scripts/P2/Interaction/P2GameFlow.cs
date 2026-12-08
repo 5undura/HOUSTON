@@ -19,6 +19,8 @@ namespace Houston.P2
         public bool showTitle = true;
 
         bool started, ended;
+        public bool Started => started;
+        public bool Ended => ended;
 
         void Reset()
         {

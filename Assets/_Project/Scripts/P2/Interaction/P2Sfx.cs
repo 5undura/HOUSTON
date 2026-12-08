@@ -8,7 +8,7 @@ namespace Houston.P2
     /// </summary>
     public sealed class P2Sfx : MonoBehaviour
     {
-        public enum Kind { Key, Enter, Error, Beep, Lever, Pill, Paper, Focus, Click, Hum }
+        public enum Kind { Key, Enter, Error, Beep, Lever, Pill, Paper, Focus, Click, Hum, Swivel, Press }
 
         [System.Serializable] public struct Override { public Kind kind; public AudioClip clip; }
         public Override[] clipOverrides;
@@ -66,7 +66,7 @@ namespace Houston.P2
         static AudioClip Synth(Kind k)
         {
             float len = k switch { Kind.Key => 0.03f, Kind.Enter => 0.09f, Kind.Error => 0.32f, Kind.Beep => 0.07f, Kind.Lever => 0.35f,
-                                   Kind.Pill => 0.4f, Kind.Paper => 0.25f, Kind.Focus => 0.22f, Kind.Click => 0.05f, _ => 4f };
+                                   Kind.Pill => 0.4f, Kind.Paper => 0.25f, Kind.Focus => 0.22f, Kind.Click => 0.05f, Kind.Swivel => 0.38f, Kind.Press => 0.08f, _ => 4f };
             int n = (int)(Rate * len);
             var d = new float[n];
             var rng = new System.Random((int)k * 97 + 3);
@@ -89,6 +89,8 @@ namespace Houston.P2
                     case Kind.Paper: lp += (noise - lp) * 0.3f; v = (noise - lp) * 0.35f * Mathf.Sin(u * Mathf.PI); break;
                     case Kind.Focus: lp += (noise - lp) * 0.05f; v = lp * 0.6f * Mathf.Sin(u * Mathf.PI); break;
                     case Kind.Click: v = noise * Mathf.Exp(-u * 20f) * 0.6f; break;
+                    case Kind.Swivel: lp += (noise - lp) * 0.04f; v = lp * 0.9f * Mathf.Sin(u * Mathf.PI) + Mathf.Sin(t * 2 * Mathf.PI * (180 - 60 * u)) * 0.05f * Mathf.Sin(u * Mathf.PI); break;
+                    case Kind.Press: v = noise * Mathf.Exp(-u * 25f) * 0.5f + Mathf.Sin(t * 2 * Mathf.PI * 320) * Mathf.Exp(-u * 18f) * 0.4f; break;
                     case Kind.Hum:
                         lp += (noise - lp) * 0.01f;
                         v = Mathf.Sin(t * 2 * Mathf.PI * 60) * 0.25f + Mathf.Sin(t * 2 * Mathf.PI * 120) * 0.12f + Mathf.Sin(t * 2 * Mathf.PI * 180) * 0.05f + lp * 0.5f;

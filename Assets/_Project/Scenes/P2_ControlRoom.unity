@@ -18042,6 +18042,7 @@ GameObject:
   - component: {fileID: 1549961383}
   - component: {fileID: 1549961386}
   - component: {fileID: 1549961385}
+  - component: {fileID: 1549961387}
   m_Layer: 0
   m_Name: P2_Player
   m_TagString: Untagged
@@ -18293,6 +18294,23 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b98a01ffeae2342c6be0b6830c9001c7, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Houston.P2.P2Hud
+--- !u!114 &1549961387
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1549961376}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 679f714bc2b504862b2347ad8a7e426d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Houston.P2.P2SettingsGlue
+  controller: {fileID: 1549961380}
+  effects: {fileID: 1549961379}
+  interactor: {fileID: 1549961384}
+  flow: {fileID: 1549961385}
+  health: {fileID: 1549961383}
 --- !u!1001 &1553543095
 PrefabInstance:
   m_ObjectHideFlags: 0
