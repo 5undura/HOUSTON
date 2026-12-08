@@ -1,0 +1,146 @@
+using UnityEngine;
+using UnityEngine.UI;
+using UnityEngine.Rendering.Universal;
+
+namespace Houston.P2
+{
+    /// <summary>
+    /// 벽 CRT 같은 화면 메시에 실시간 UI를 입힌다.
+    /// 씬 밖(아래쪽 먼 곳)에 전용 카메라 + Canvas를 만들어 RenderTexture에 그리고, 그 텍스처를 화면 재질에 넣는다.
+    /// 좌표는 화면 틀 그림(UI_P2_Screen_*) 기준 픽셀 × scale 로 적는다 (왼쪽 위가 0,0).
+    /// </summary>
+    public abstract class P2ScreenSurface : P2Focusable
+    {
+        [Tooltip("화면을 입힐 렌더러 (CRT의 Screen 메시). 비우면 같은 오브젝트의 렌더러")]
+        public Renderer target;
+        [Tooltip("화면 틀 그림 크기 (UI_P2_Screen_* 원본 픽셀)")]
+        public Vector2Int frameSize = new Vector2Int(320, 236);
+        [Tooltip("틀 대비 렌더 배율. 2면 640x472로 그려 글씨가 덜 뭉개진다")]
+        public int scale = 2;
+        [Tooltip("포커스할 때 카메라가 화면 앞에 설 거리 (m)")]
+        public float focusDistance = 1.3f;
+        public P2ScreenData data;
+
+        public static readonly Color Green = new Color(0.55f, 1f, 0.62f);
+        public static readonly Color Dim = new Color(0.25f, 0.55f, 0.32f);
+        public static readonly Color Amber = new Color(1f, 0.72f, 0.3f);
+        public static readonly Color Red = new Color(1f, 0.35f, 0.3f);
+        public static readonly Color White = new Color(0.88f, 0.95f, 0.9f);
+
+        static int s_count;
+        protected RectTransform Root;
+        protected Font UIFont;
+        RenderTexture rt;
+
+        public override string Prompt => "화면 사용";
+
+        protected virtual void Awake()
+        {
+            if (!target) target = GetComponent<Renderer>();
+            UIFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            BuildSurface();
+            BuildContent();
+        }
+
+        void BuildSurface()
+        {
+            var size = frameSize * scale;
+            rt = new RenderTexture(size.x, size.y, 16) { filterMode = FilterMode.Point, name = "RT_" + name };
+            var holder = new GameObject("ScreenUI_" + name);
+            holder.transform.position = new Vector3(0f, -5000f - 50f * s_count++, 0f);
+
+            var cam = new GameObject("ScreenCamera").AddComponent<Camera>();
+            cam.transform.SetParent(holder.transform, false);
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = Color.black;
+            cam.cullingMask = 1 << 5;                 // UI 레이어만
+            cam.orthographic = true;
+            cam.nearClipPlane = 0.1f; cam.farClipPlane = 10f;
+            cam.targetTexture = rt;
+            var ad = cam.GetUniversalAdditionalCameraData();
+            ad.renderPostProcessing = false;
+            ad.renderShadows = false;
+            ad.volumeLayerMask = 0;                   // PSX 볼륨이 이 카메라엔 안 걸리게
+
+            var canvas = new GameObject("Canvas", typeof(Canvas), typeof(CanvasScaler)).GetComponent<Canvas>();
+            canvas.gameObject.layer = 5;
+            canvas.transform.SetParent(holder.transform, false);
+            canvas.renderMode = RenderMode.ScreenSpaceCamera;
+            canvas.worldCamera = cam;
+            canvas.planeDistance = 1f;
+            var scaler = canvas.GetComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = frameSize;
+            scaler.matchWidthOrHeight = 0.5f;
+            Root = (RectTransform)canvas.transform;
+
+            if (target)
+            {
+                var m = target.material;              // 실행 중에만 쓰는 복사본
+                m.SetTexture("_BaseMap", rt);
+                if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", rt);
+                if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", Color.white);
+                m.EnableKeyword("_EMISSION");
+                m.SetTexture("_EmissionMap", rt);
+                m.SetColor("_EmissionColor", Color.white * 0.85f);
+            }
+        }
+
+        protected abstract void BuildContent();
+
+        /// <summary>카메라가 설 자리: 화면 가운데에서 앞(+Z)으로 focusDistance</summary>
+        public override void GetFocusPose(out Vector3 position, out Quaternion rotation)
+        {
+            var b = target ? target.bounds : new Bounds(transform.position, Vector3.zero);
+            var forward = transform.forward;
+            position = b.center + forward * focusDistance;
+            rotation = Quaternion.LookRotation(-forward, Vector3.up);
+        }
+
+        // ---- UI 도우미 (틀 픽셀 좌표, 왼쪽 위 기준)
+        protected static void Place(RectTransform r, float x, float y, float w, float h)
+        {
+            r.anchorMin = r.anchorMax = new Vector2(0f, 1f);
+            r.pivot = new Vector2(0f, 1f);
+            r.anchoredPosition = new Vector2(x, -y);
+            r.sizeDelta = new Vector2(w, h);
+        }
+
+        protected RawImage AddImage(Texture tex, float x, float y, float w, float h)
+        {
+            var img = new GameObject("Image", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
+            img.gameObject.layer = 5;
+            img.transform.SetParent(Root, false);
+            img.texture = tex;
+            img.raycastTarget = false;
+            Place(img.rectTransform, x, y, w, h);
+            return img;
+        }
+
+        protected RawImage AddBackground(Texture tex) => AddImage(tex, 0, 0, frameSize.x, frameSize.y);
+
+        protected Text AddText(string text, float x, float y, float w, float h, int size, Color color,
+                               TextAnchor align = TextAnchor.UpperLeft)
+        {
+            var t = new GameObject("Text", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
+            t.gameObject.layer = 5;
+            t.transform.SetParent(Root, false);
+            t.font = UIFont;
+            t.fontSize = size;
+            t.color = color;
+            t.alignment = align;
+            t.horizontalOverflow = HorizontalWrapMode.Wrap;
+            t.verticalOverflow = VerticalWrapMode.Truncate;
+            t.supportRichText = true;
+            t.raycastTarget = false;
+            t.text = text;
+            Place(t.rectTransform, x, y, w, h);
+            return t;
+        }
+
+        protected virtual void OnDestroy()
+        {
+            if (rt) rt.Release();
+        }
+    }
+}

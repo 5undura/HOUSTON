@@ -48,6 +48,7 @@ def finish(name, objs, meshes):
 
 PORTRAIT = ["PowerRule", "MedRecord", "Quarantine", "PersonalNote"]
 LANDSCAPE = ["ShipPlan"] + ["VesselPlan_HX%s" % n for n in ("01", "03", "04", "07", "09", "12")]
+LANDSCAPE += ["VesselPlans_A", "VesselPlans_B", "VesselPlans_C"]   # 12/8: 2척씩 3장 (선반에 나란히)
 
 
 def papers():

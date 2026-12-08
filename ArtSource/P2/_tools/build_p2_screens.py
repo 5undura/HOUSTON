@@ -214,7 +214,7 @@ def uplink_frame(out):
 
 def vital_frame(out):
     s = C(320, 236, (4, 10, 14))
-    _header(s, "VITAL MONITOR", "CREW 00 / EX-07")
+    _header(s, "VITAL MONITOR", "PILOT  HX-21")
     # 노션 기획: P2 체력은 보이지 않음 → 체력 막대 대신 우주선 시스템 상태 3칸 (SEQ04 POWER LOST 표시용, 글자는 코드)
     s.text(6, 18, "SHIP SYSTEMS", CYAN)
     for k, t in enumerate(("POWER", "NAV", "COMM")):
@@ -511,7 +511,30 @@ def nav_alert(out):
     s.crt(scan=0.86, vign=0.3); s.save(os.path.join(out, "UI_P2_Screen_NavAlert_01.png"))
 
 
-FRAMES = (terminal_bg, uplink_frame, vital_frame, starmap, asteroid_chart, power_model, planet_info, orbit, nav_input, nav_alert)
+# ── 12/8 벽 CRT 대기 화면 (플레이 테스트: 예전 가짜 화면 EX-07·O2 LOW가 오답을 유도 → 교체). 코드가 붙기 전 기본 그림
+def terminal_idle(out):
+    s = C(320, 236, (5, 14, 8))
+    _header(s, "ADMIN TERMINAL B-07", "HOUSTON CTRL")
+    s.frame(2, 14, 318, 220, DGREEN)
+    for y in range(18, 218, 8): s.line(4, y, 315, y, (8, 22, 12))
+    lines = (("B-07 ADMIN TERMINAL  READY", GREEN), ("UPLINK: SEARCHING...", DGREEN), ("", None),
+             ("TYPE HELP FOR COMMANDS", WHITE))
+    for k, (t, c) in enumerate(lines):
+        if t: s.text(8, 22 + k * 10, t, c)
+    s.rect(2, 222, 318, 234, (10, 30, 16)); x = s.text(5, 225, "> ", GREEN); s.rect(x, 225, x + 3, 230, GREEN)
+    s.crt(); s.save(os.path.join(out, "UI_P2_Screen_TerminalIdle_01.png"))
+
+
+def vital_idle(out):
+    vital_frame(out)
+    base = np.array(Image.open(os.path.join(out, "UI_P2_Screen_Vital_01.png"))).astype(float)
+    wave = np.array(Image.open(os.path.join(out, "UI_P2_Wave_Normal_01.png"))).astype(float)
+    base[61:61 + 110, 6:6 + 308] = np.maximum(base[61:61 + 110, 6:6 + 308], wave)
+    Image.fromarray(np.clip(base, 0, 255).astype(np.uint8)).save(os.path.join(out, "UI_P2_Screen_VitalIdle_01.png"))
+
+
+FRAMES = (terminal_bg, uplink_frame, vital_frame, starmap, asteroid_chart, power_model, planet_info, orbit, nav_input, nav_alert,
+          terminal_idle, vital_idle)
 
 if __name__ == "__main__":
     out = sys.argv[1] if len(sys.argv) > 1 else "."

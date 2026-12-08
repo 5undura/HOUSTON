@@ -211,7 +211,7 @@ def vessel_plan(v, seed):
     sid, name, stripes, scol, ptype, pcount, ant = v
     W, H = 724, 512
     im, rng = blueprint_base(W, H, seed); d = ImageDraw.Draw(im)
-    d.text((24, 18), f"{sid}  {name}", font=f(30, BOLD), fill=BPL)
+    d.text((24, 18), f"{sid}", font=f(30, BOLD), fill=BPL)        # 12/8: 이름은 현황판에만 (터미널 입력에 이름이 필요 → 현황판으로 동선)
     d.text((24, 58), "외형 도면  ·  EXTERIOR PROFILE", font=f(14), fill=BPD)
     cx, cy = 330, 270
     d.rounded_rectangle([cx - 150, cy - 46, cx + 150, cy + 46], radius=40, outline=BPL, width=3)     # 선체
@@ -241,9 +241,56 @@ def vessel_plan(v, seed):
     for k, (a, b) in enumerate(rows):
         d.text((tx, 112 + k * 64), a, font=f(14), fill=BPD); d.text((tx, 132 + k * 64), b, font=f(20, BOLD), fill=BPL)
     d.text((24, H - 36), f"B-07 기록 보관  ·  {sid}", font=f(13), fill=BPD)
-    if sid == "HX-12":   # 손글씨 메모 (12/8 노션 기준 SEQ01 정답 = HX-12 WREN)
-        d.text((40, H - 90), "← 마지막 신호 이후 행방 불명", font=f(17, MED), fill=(240, 200, 120))
     return finish(im)
+
+
+def draw_ship(d, cx, cy, sc, v):
+    """선체 외형 (vessel_plan과 같은 그림, sc 배율)"""
+    sid, name, stripes, scol, ptype, pcount, ant = v
+    S = lambda a: int(round(a * sc))
+    d.rounded_rectangle([cx - S(150), cy - S(46), cx + S(150), cy + S(46)], radius=S(40), outline=BPL, width=2)
+    d.polygon([(cx + S(150), cy - S(30)), (cx + S(200), cy), (cx + S(150), cy + S(30))], outline=BPL)
+    d.rectangle([cx - S(180), cy - S(24), cx - S(150), cy + S(24)], outline=BPL, width=2)
+    for k in range(stripes):
+        sx = cx - S(40) + k * S(22)
+        d.rectangle([sx, cy - S(46), sx + S(10), cy + S(46)], fill=(220, 150, 80) if scol == "orange" else (120, 170, 240))
+    for k in range(pcount):
+        top = k % 2 == 0; off = (k // 2) * S(70) - (S(35) if pcount > 2 else 0)
+        px = cx - S(60) + off; py0 = cy - S(46) if top else cy + S(46); dy = -1 if top else 1
+        if ptype == "tri":
+            d.polygon([(px - S(30), py0), (px + S(30), py0), (px, py0 + dy * S(90))], outline=BPL)
+            d.line([(px, py0), (px, py0 + dy * S(70))], fill=BPD)
+        else:
+            d.rectangle([px - S(28), min(py0, py0 + dy * S(80)), px + S(28), max(py0, py0 + dy * S(80))], outline=BPL, width=2)
+            for g in range(1, 4): d.line([(px - S(28), py0 + dy * g * S(20)), (px + S(28), py0 + dy * g * S(20))], fill=BPD)
+    ax, ay = cx + S(110), cy - S(46)
+    d.line([(ax, ay), (ax, ay - S(40))], fill=BPL, width=2)
+    if ant == "dish": d.arc([ax - S(26), ay - S(70), ax + S(26), ay - S(30)], 200, 340, fill=BPL, width=2)
+    else: d.ellipse([ax - S(16), ay - S(72), ax + S(16), ay - S(40)], outline=BPL, width=2)
+
+
+def vessel_pair(pair, idx, seed):
+    """12/8: 도면 6장 → 2척씩 3장 (선반 한 칸에 나란히 놓기 위해). ID만, 이름 없음, 메모 없음"""
+    W, H = 724, 512
+    im, rng = blueprint_base(W, H, seed); d = ImageDraw.Draw(im)
+    d.text((24, 16), "미귀환 탐사선 외형 도면", font=f(22, BOLD), fill=BPL)
+    d.text((24, 46), f"EXTERIOR PROFILES  ·  {idx} / 3", font=f(14), fill=BPD)
+    for k, v in enumerate(pair):
+        sid, name, stripes, scol, ptype, pcount, ant = v
+        y0 = 78 + k * 210
+        d.rectangle([20, y0, W - 20, y0 + 196], outline=BPD, width=1)
+        d.text((36, y0 + 10), sid, font=f(30, BOLD), fill=BPL)
+        draw_ship(d, 290, y0 + 108, 0.62, v)
+        tx = 520
+        rows = [("띠", f"{['없음', '1줄', '2줄'][stripes]}" + ("" if not scol else (" 주황" if scol == "orange" else " 파랑"))),
+                ("패널", f"{'삼각' if ptype == 'tri' else '직사각'} {pcount}장"), ("안테나", "접시" if ant == "dish" else "고리")]
+        for j, (a, b) in enumerate(rows):
+            d.text((tx, y0 + 18 + j * 56), a, font=f(13), fill=BPD); d.text((tx, y0 + 36 + j * 56), b, font=f(19, BOLD), fill=BPL)
+    d.text((24, H - 30), "B-07 기록 보관  ·  사본", font=f(13), fill=BPD)
+    return finish(im)
+
+
+PAIRS = (("A", VESSELS[0:2]), ("B", VESSELS[2:4]), ("C", VESSELS[4:6]))
 
 
 if __name__ == "__main__":
@@ -255,4 +302,6 @@ if __name__ == "__main__":
         fn().save(os.path.join(out, f"T_P2_Clue_{n}_01.png"))
     for k, v in enumerate(VESSELS):
         vessel_plan(v, 80 + k).save(os.path.join(out, f"T_P2_Clue_VesselPlan_{v[0].replace('-', '')}_01.png"))
+    for k, (tag, pair) in enumerate(PAIRS):
+        vessel_pair(pair, k + 1, 90 + k).save(os.path.join(out, f"T_P2_Clue_VesselPlans_{tag}_01.png"))
     print("saved to", out)
