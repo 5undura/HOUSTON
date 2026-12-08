@@ -19,7 +19,14 @@ namespace Houston.P1
         };
         private static readonly string[] PlotFields = { "PLANET ID", "ALTITUDE KM", "BURN SEC", "BEARING DEG" };
         private readonly P1Scenario scenario;
-        private readonly int[] wires = { 4, 1, 2, 0, 3, 6 };
+        private readonly int[] wires = { 4, 1, 2, 0, 0, 0 };
+        // Notion SEQ02 (manual R-3): power button, then blue 3 / yellow 1 / red 2 / orange 5.
+        private static readonly int[] WireTarget = { 2, 3, 1, 5 };
+        public const int WireCount = 4, TerminalCount = 5;
+        // Notion SEQ04: outage on the way to planet A, knob 300 then 180 degrees.
+        public const int KnobStep1 = 300, KnobStep2 = 180;
+        private int knobAngle, knobStage;
+        private bool outageTriggered;
         private readonly bool[] switches = { true, false, false };
         private readonly bool[] fuses = { true, true };
         private readonly int[] loads = new int[4];
@@ -32,12 +39,6 @@ namespace Houston.P1
         public P1MissionState(P1Scenario scenario = null)
         {
             this.scenario = scenario ?? new P1Scenario();
-            if (this.scenario.yellowStartsOpen) wires[2] = 0;
-            if (this.scenario.blackStartsInB)
-            {
-                wires[5] = 2;
-                if (wires[2] == 2) wires[2] = 6;
-            }
         }
 
         public P1Stage Stage { get; private set; } = P1Stage.Location;
@@ -45,6 +46,10 @@ namespace Houston.P1
         public string Message { get; private set; } = "WAITING FOR POSITION FIX";
         public bool ErrorRead { get; private set; }
         public bool Authorized { get; private set; }
+        public bool PanelPowered { get; private set; }
+        public bool Outage { get; private set; }
+        public int SystemKnobAngle => knobAngle;
+        public bool KnobStepOneDone => knobStage == 1;
         public bool Scanned { get; private set; }
         public bool HasPhoto { get; private set; }
         public bool LoggedA { get; private set; }
@@ -58,8 +63,8 @@ namespace Houston.P1
         public bool PowerLost => scenario.outageAfterFirstScan && Stage == P1Stage.SurveyA && LoggedA && !restoredA;
         public int SyncCount => Math.Max(0, (int)Math.Ceiling(scenario.countdownSeconds - elapsed));
         public string Position => Stage == P1Stage.FlightToA ? $"{sector} / BELT ({beltX},{beltY})" : sector;
-        public string FlightStatus => Moving ? "MOVING" : InFlight ? "READY" : "LOCKED";
-        public string Fault => Stage == P1Stage.Diagnosis ? "C-07 / NAV BUS" : PowerLost ? "POWER LOST" :
+        public string FlightStatus => Outage ? "POWER CUT" : Moving ? "MOVING" : InFlight ? "READY" : "LOCKED";
+        public string Fault => Stage == P1Stage.Diagnosis ? "SEE PANEL R-3" : Outage ? "SX6543" : PowerLost ? "POWER LOST" :
             Stage == P1Stage.Emergency ? "PWR-07 / PR-20" : "--";
         public string Lamp => scenario.redFaultLamp ? "RED" : "AMBER";
         public string SurveyLog => (LoggedA ? "A: " + scenario.ke442b.Reading : "A: --") + "\n" +
@@ -68,7 +73,7 @@ namespace Houston.P1
         {
             get
             {
-                if (Stage == P1Stage.Diagnosis && !Authorized) return "MANUAL ID";
+                if (Outage) return KnobStepOneDone ? "KNOB STEP 2 - RESTART TO CONFIRM" : "KNOB STEP 1 - RESTART TO CONFIRM";
                 if (Stage == P1Stage.SurveyA && LoggedA && !PowerLost) return "HABITABILITY A-D (1-4)";
                 if (Stage == P1Stage.SurveyB) return PlotFields[plotStep];
                 if (Stage == P1Stage.Emergency) return Committed ? "CONFIRM P2 LEVER READY" : "COMMIT LOADS";
@@ -81,9 +86,8 @@ namespace Houston.P1
         public int Slider(int i) => loads[i];
         public bool Fuse(int i) => fuses[i];
         private int FaultFuse => scenario.redFaultLamp ? 0 : 1;
-        private int RequiredCuts => scenario.blackStartsInB ? 2 : 1;
-        private bool WiringDone => repairSteps == RequiredCuts + 1;
-        public bool CircuitReady => WiringDone && switches[0] && fuses[FaultFuse];
+        private bool WiringDone { get { for (int i = 0; i < WireCount; i++) if (wires[i] != WireTarget[i]) return false; return true; } }
+        public bool CircuitReady => PanelPowered && WiringDone;
         public int Total => loads[0] + loads[1] + loads[2] + loads[3];
         public bool PowerReady => Total == 20 && loads[0] >= 6 && loads[3] == 6 &&
             loads[2] >= 3 && loads[1] >= loads[2] + 2;
@@ -93,8 +97,7 @@ namespace Houston.P1
             if (Stage != P1Stage.Location || string.IsNullOrWhiteSpace(confirmedSector)) return;
             sector = confirmedSector;
             Stage = P1Stage.Diagnosis;
-            fuses[FaultFuse] = false;
-            Message = "FLIGHT CONTROLS OFFLINE - READ SYSTEM PC";
+            Message = "FLIGHT CONTROLS OFFLINE - SEE PANEL R-3";
         }
 
         public void ReadError()
@@ -161,21 +164,53 @@ namespace Houston.P1
             Message = "RETURN BURN ACTIVE - READ POWER FAULT";
         }
 
+        public void PressPanelPower()
+        {
+            if (Stage != P1Stage.Diagnosis) { Message = "PANEL R-3 POWER ON"; return; }
+            if (PanelPowered) { Message = "PANEL R-3 ALREADY POWERED"; return; }
+            PanelPowered = true;
+            Message = "PANEL R-3 POWERED - REWIRE PER MANUAL";
+        }
+
         public void OperateWire(int i, int terminal)
         {
-            if (Stage != P1Stage.Diagnosis || !Authorized || switches[0])
-            { Message = "ISOLATE MAIN BUS BEFORE WIRING"; return; }
-            if (i < 0 || i >= wires.Length || terminal < 0 || terminal > 6)
+            if (Stage != P1Stage.Diagnosis) { Message = "WIRING LOCKED"; return; }
+            if (!PanelPowered) { Message = "PANEL R-3 UNPOWERED"; return; }
+            if (i < 0 || i >= WireCount || terminal < 0 || terminal > TerminalCount)
             { Message = "INVALID TERMINAL"; return; }
             if (wires[i] == terminal) { Message = "WIRING UNCHANGED"; return; }
-            int requiredWire = repairSteps == 0 ? (scenario.yellowStartsOpen ? 1 : 4) :
-                repairSteps < RequiredCuts ? 5 : 2;
-            int requiredTerminal = repairSteps < RequiredCuts ? 0 : wires[0] + 1;
-            if (WiringDone || i != requiredWire || terminal != requiredTerminal)
-            { Message = "WIRING REJECTED - CHECK MANUAL"; return; }
+            // A terminal holds one wire; the wire already on it comes loose.
+            for (int k = 0; k < WireCount; k++) if (k != i && terminal != 0 && wires[k] == terminal) wires[k] = 0;
             wires[i] = terminal;
             repairSteps++;
-            Message = terminal == 0 ? "CUT CONFIRMED" : "CONNECTION CONFIRMED";
+            Message = terminal == 0 ? $"{WireNames[i]} DISCONNECTED" : $"{WireNames[i]} -> {terminal}";
+            if (WiringDone)
+            {
+                Stage = P1Stage.FlightToA;
+                Message = "NAV BUS RESTORED - FLIGHT CONTROLS ONLINE";
+            }
+        }
+
+        // SEQ04 knob on the system PC. Each click turns it 30 degrees clockwise.
+        public void TurnSystemKnob()
+        {
+            knobAngle = (knobAngle + 30) % 360;
+            Message = Outage ? $"KNOB {knobAngle:000}" : "KNOB " + knobAngle.ToString("000");
+        }
+
+        private void ConfirmKnob()
+        {
+            int want = knobStage == 0 ? KnobStep1 : KnobStep2;
+            if (knobAngle != want)
+            {
+                knobStage = 0;
+                Message = "SX6543 - SEQUENCE REJECTED, START OVER";
+                return;
+            }
+            if (knobStage == 0) { knobStage = 1; Message = "STEP 1 ACCEPTED"; return; }
+            Outage = false;
+            knobStage = 0;
+            Message = "MAIN POWER RESTORED - RESUME COURSE";
         }
 
         public void ToggleSwitch(int i)
@@ -237,12 +272,8 @@ namespace Houston.P1
 
         public void Restart()
         {
-            if (Stage == P1Stage.Diagnosis)
-            {
-                if (!Authorized || !CircuitReady) { Message = "CHECK NAV BUS REPAIR"; return; }
-                Stage = P1Stage.FlightToA;
-                Message = "ENTERING BELT - REQUEST 2051 CHART";
-            }
+            if (Outage) ConfirmKnob();
+            else if (Stage == P1Stage.Diagnosis) Message = "SEE PANEL R-3";
             else if (PowerLost)
             {
                 if (!ErrorRead) { Message = "READ POWER FAULT FIRST"; return; }
@@ -331,6 +362,7 @@ namespace Houston.P1
         public void Move(P1Direction dir)
         {
             if (!InFlight || Moving) return;
+            if (Outage) { Message = "MAIN POWER CUTOFF - FAULT SX6543"; return; }
             Neighbor(dir, out int x, out int y);
             if (Blocked(x,y))
             {
@@ -376,6 +408,13 @@ namespace Houston.P1
                 {
                     beltX = pendingX; beltY = pendingY;
                     if (beltX == 8 && beltY == 8) { SetSector(5, 4); Stage = P1Stage.SurveyA; }
+                    else if (!outageTriggered && beltX + beltY >= 9)
+                    {
+                        outageTriggered = Outage = true;
+                        knobStage = 0;
+                        Message = "MAIN POWER CUTOFF - FAULT SX6543";
+                        return true;
+                    }
                 }
                 else
                 {

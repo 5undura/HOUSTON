@@ -23,19 +23,30 @@ namespace Houston.P1
             }
         }
 
+        readonly System.Collections.Generic.Dictionary<Transform, Vector3> baseScale = new System.Collections.Generic.Dictionary<Transform, Vector3>();
+        readonly System.Collections.Generic.Dictionary<Transform, Coroutine> running = new System.Collections.Generic.Dictionary<Transform, Coroutine>();
+
         void Press(Transform t)
         {
             Houston.P2.P2Sfx.PlayAt(Houston.P2.P2Sfx.Kind.Press, t.position, 0.8f);
-            StartCoroutine(Punch(t));
+            if (!baseScale.ContainsKey(t)) baseScale[t] = t.localScale;
+            if (running.TryGetValue(t, out var c) && c != null) StopCoroutine(c);
+            running[t] = StartCoroutine(Punch(t, baseScale[t]));
         }
 
-        static IEnumerator Punch(Transform t)
+        // 빠르게 눌렸다가(0.06초) 살짝 튕기며 돌아온다(0.28초)
+        static IEnumerator Punch(Transform t, Vector3 s)
         {
-            var s = t.localScale;
-            for (float a = 0f; a < 1f; a += Time.unscaledDeltaTime / 0.14f)
+            const float down = 0.06f, up = 0.28f;
+            for (float a = 0f; a < 1f; a += Time.unscaledDeltaTime / down)
             {
-                float k = 1f - 0.12f * Mathf.Sin(a * Mathf.PI);
-                t.localScale = s * k; yield return null;
+                float e = 1f - (1f - a) * (1f - a);
+                t.localScale = s * Mathf.Lerp(1f, 0.86f, e); yield return null;
+            }
+            for (float a = 0f; a < 1f; a += Time.unscaledDeltaTime / up)
+            {
+                float spring = 1f - Mathf.Exp(-6f * a) * Mathf.Cos(a * 11f);
+                t.localScale = s * Mathf.LerpUnclamped(0.86f, 1f, spring); yield return null;
             }
             t.localScale = s;
         }

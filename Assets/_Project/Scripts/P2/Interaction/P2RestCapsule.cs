@@ -16,7 +16,7 @@ namespace Houston.P2
         void Awake()
         {
             if (!restView) restView = transform.Find("RestView");
-            if (!health) health = FindFirstObjectByType<P2HealthDriver>();
+            if (!health) health = FindAnyObjectByType<P2HealthDriver>();
         }
 
         protected override void OnFocusChanged(bool focused)

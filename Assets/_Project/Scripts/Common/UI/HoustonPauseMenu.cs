@@ -33,20 +33,24 @@ namespace Houston
             HoustonUI.EnsureEventSystem();
             var c = HoustonUI.Canvas("Pause_UI", 200, transform).transform;
             group = c.gameObject.AddComponent<CanvasGroup>();
-            HoustonUI.Fill(c, new Color(0f, 0f, 0f, 0.78f));
-            var title = HoustonUI.Label(c, "일시정지", 44, HoustonUI.Phosphor);
-            title.rectTransform.anchorMin = new Vector2(0, 0.78f); title.rectTransform.anchorMax = new Vector2(1, 0.9f);
+            HoustonUI.Fill(c, new Color(0f, 0f, 0f, 0.72f));
+            var skin = HoustonUISkin.Load();
+            var panel = HoustonUI.Rect(c, "Panel", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-330, -300), new Vector2(330, 300));
+            var pi = panel.gameObject.AddComponent<Image>();
+            if (skin && skin.panelFrame) { pi.sprite = skin.panelFrame; pi.type = Image.Type.Sliced; } else pi.color = HoustonUI.Panel;
+            var titleRow = HoustonUI.Rect(c, "Title", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-300, 220), new Vector2(300, 280));
+            HoustonUI.LabelOrImage(titleRow, "일시정지", "Paused", 44, HoustonUI.Phosphor, TextAnchor.MiddleCenter, 50);
             float y = 120;
-            HoustonUI.Slider(c, "볼륨", new Vector2(0, y), 0f, 1f, HoustonSettings.Volume, v => HoustonSettings.Volume = v); y -= 50;
+            HoustonUI.Slider(c, "볼륨", new Vector2(0, y), 0f, 1f, HoustonSettings.Volume, v => HoustonSettings.Volume = v, "Volume"); y -= 50;
             if (showMouseAndMotion)
             {
-                HoustonUI.Slider(c, "마우스 감도", new Vector2(0, y), 0.25f, 2.5f, HoustonSettings.MouseScale, v => HoustonSettings.MouseScale = v); y -= 50;
-                HoustonUI.Toggle(c, "화면 흔들림 줄이기", new Vector2(0, y), HoustonSettings.ReduceMotion, v => HoustonSettings.ReduceMotion = v); y -= 50;
+                HoustonUI.Slider(c, "마우스 감도", new Vector2(0, y), 0.25f, 2.5f, HoustonSettings.MouseScale, v => HoustonSettings.MouseScale = v, "Mouse"); y -= 50;
+                HoustonUI.Toggle(c, "화면 흔들림 줄이기", new Vector2(0, y), HoustonSettings.ReduceMotion, v => HoustonSettings.ReduceMotion = v, "Motion"); y -= 50;
             }
             y -= 20;
-            HoustonUI.Button(c, "계속하기", new Vector2(0, y), new Vector2(300, 50), 22, () => SetPaused(false)); y -= 64;
-            HoustonUI.Button(c, "시작 화면으로", new Vector2(0, y), new Vector2(300, 50), 22, ToBoot); y -= 64;
-            HoustonUI.Button(c, "종료", new Vector2(0, y), new Vector2(300, 50), 22, Quit);
+            HoustonUI.Button(c, "계속하기", new Vector2(0, y), new Vector2(300, 54), 22, () => SetPaused(false), "Continue"); y -= 64;
+            HoustonUI.Button(c, "시작 화면으로", new Vector2(0, y), new Vector2(300, 54), 22, ToBoot, "ToTitle"); y -= 64;
+            HoustonUI.Button(c, "종료", new Vector2(0, y), new Vector2(300, 54), 22, Quit, "Quit");
             Show(false);
         }
 

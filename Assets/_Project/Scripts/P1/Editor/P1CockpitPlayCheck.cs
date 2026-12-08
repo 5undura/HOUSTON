@@ -123,7 +123,7 @@ namespace Houston.P1.EditorTests
                     var screen=(RawImage)new SerializedObject(original).FindProperty("photoDisplay").objectReferenceValue;
                     CheckWreckButtonReachable();
                     field.text="C-2";input.Submit();Check(!input.HasConfirmedPosition,"photo gate");
-                    Press("Button_Up");Press("Button_Shoot");Check(original.HasTakenPhoto && screen.texture.name=="T_P1_WreckObservation_01","HX-04");
+                    Press("Button_Up");Press("Button_Shoot");Check(original.HasTakenPhoto && screen.texture.name=="T_P1_WreckObservation_02","HX-12");
                     Press("Button_Delete");Check(!screen.enabled,"delete");Press("Button_Shoot");
                     field.text="A-2";input.Submit();Check(!input.HasConfirmedPosition,"2051 coordinate rejected");
                     field.text="C-2";input.Submit();Check(input.HasConfirmedPosition,"2071 fix");
@@ -143,17 +143,24 @@ namespace Houston.P1.EditorTests
                             Click(2,"SIGNAL LOST?");Click(2,"END MISSION");
                             NextEnding(P1Ending.ContactLost);return;
                         }
-                        Click(2,"READ FAULT");Press("Key_3");Press("Key_Enter");Check(s.Authorized,"keypad");
-                        Press("Switch_01");Press("Terminal_L_05");Click(3,"CUT");Press("Terminal_L_03");
-                        Press("Terminal_5");Press("Fuse_02");Press("Switch_01");Press("Button_Restart");
-                        Check(s.Stage==P1Stage.FlightToA,"R3 wiring");break;
+                        // 노션 SEQ02: 초록 파워 버튼 → 파랑 3, 노랑 1, 빨강 2, 주황 5
+                        Press("Terminal_L_02");Press("Terminal_3");Check(s.Wire(1)==1,"power gate");
+                        Press("Button_Power");Check(s.PanelPowered,"panel power");
+                        Press("Terminal_L_02");Press("Terminal_3");Press("Terminal_L_03");Press("Terminal_1");
+                        Press("Terminal_L_01");Press("Terminal_2");Press("Terminal_L_04");Press("Terminal_5");
+                        Check(s.Stage==P1Stage.FlightToA,"R-3 wiring");break;
                     case 2:
+                        if(s.Outage)
+                        {   // 노션 SEQ04: SX6543 → 시스템 PC 노브 300° → 180°
+                            for(int k=0;k<10;k++)Press("SystemKnob");Press("Button_Restart");Check(s.KnobStepOneDone,"knob 300");
+                            for(int k=0;k<8;k++)Press("SystemKnob");Press("Button_Restart");Check(!s.Outage,"knob 180");
+                        }
                         View(0);Press(moves<7?"Button_E":"Button_N");Check(s.Moving,"travel");
                         if(++moves<14)return;break;
                     case 3:
                         Check(s.Stage==P1Stage.SurveyA && s.Position=="E-4","A orbit");View(1);
                         Press("Button_Shoot");Check(!s.HasPhoto,"empty view");Press("Button_Right");Press("Button_Shoot");Check(s.HasPhoto,"craters");
-                        Press("Button_Scan");Check(s.PowerLost,"outage");Click(2,"READ FAULT");Press("Button_Restart");
+                        Press("Button_Scan");
                         Enter("C");Check(s.Position=="D-4","drift");View(0);Press("Button_E");Check(!s.Moving,"debris");
                         Press("Button_N");break;
                     case 4: Press("Button_E");break;

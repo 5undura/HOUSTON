@@ -8,7 +8,7 @@ namespace Houston.P2
         public P2HealthDriver health;
         public override string Prompt => "약 먹기";
 
-        void Awake() { if (!health) health = FindFirstObjectByType<P2HealthDriver>(); }
+        void Awake() { if (!health) health = FindAnyObjectByType<P2HealthDriver>(); }
 
         public override void Use(P2Interactor who)
         {

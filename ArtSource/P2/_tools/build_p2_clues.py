@@ -122,7 +122,7 @@ def crew_manifest():
     A = portrait_atlas(); base_cells(A); paper(A, "sheet", seed=11)
     A.text("sheet", 0.07, 0.04, "CREW MANIFEST", PEN)
     A.hlines("sheet", 0.1, 0.11, 1, -90, 0.06, 0.94)
-    A.text("sheet", 0.07, 0.13, "VESSEL EX-07", GREY)
+    A.text("sheet", 0.07, 0.13, "VESSEL HX-21", GREY)
     A.frame("sheet", 0.06, 0.22, 0.94, 0.78, (90, 88, 84))
     for i in range(6):
         y = 0.25 + i * 0.087
@@ -143,7 +143,7 @@ def medical_record():
     N = "P2_MedicalRecord_01"
     A = portrait_atlas(); A.swmap.update(misc="wood", misc2="metal"); base_cells(A); paper(A, "sheet", seed=31)
     A.text("sheet", 0.07, 0.07, "PATIENT REC", PEN)
-    A.text("sheet", 0.07, 0.14, "ID EX-07-03", GREY)
+    A.text("sheet", 0.07, 0.14, "ID HX-21-03", GREY)
     A.frame("sheet", 0.06, 0.22, 0.94, 0.48, (90, 88, 84))
     A.hlines("sheet", 0.28, 0.46, 4, -30, 0.08, 0.92)
     pts = [(0.08, 0.3), (0.2, 0.32), (0.3, 0.31), (0.38, 0.36), (0.46, 0.35), (0.56, 0.4), (0.66, 0.39), (0.76, 0.44), (0.92, 0.46)]
@@ -241,7 +241,7 @@ def blueprint():
     line(A, "sheet", 0.2, 0.5, 0.65, 0.5, (120, 150, 190))
     A.circle("sheet", 0.8, 0.5, 0.035, LN, ring=0.012)
     A.circle("sheet", 0.575, 0.38, 0.09, (210, 70, 60), ring=0.012)
-    A.text("sheet", 0.04, 0.05, "EX-07", LN)
+    A.text("sheet", 0.04, 0.05, "HX-21", LN)
     A.text("sheet", 0.04, 0.13, "DECK A", (150, 180, 220))
     line(A, "sheet", 0.1, 0.8, 0.93, 0.8, LN)
     for x in (0.1, 0.35, 0.5, 0.65, 0.93):
@@ -269,7 +269,7 @@ def small_papers():
     A = H.Atlas(128).grid(["sticky_y", "sticky_p", "sticky_b", "memo", "photo1", "photo2", "badge", "clip",
                            "edge_w", "back_w"], 4)
     A.default_sw = "paper"; A.swmap.update(badge="plastic", clip="metal")
-    for nm, c, sd, txt in (("sticky_y", (214, 196, 92), 91, "4-7-2"), ("sticky_p", (212, 146, 152), 92, "EX07?"), ("sticky_b", (132, 172, 204), 93, "!!")):
+    for nm, c, sd, txt in (("sticky_y", (214, 196, 92), 91, "4-7-2"), ("sticky_p", (212, 146, 152), 92, "HX21?"), ("sticky_b", (132, 172, 204), 93, "!!")):
         A.fill(nm, c, amp=4, grad=10, speck=0.02, grime=0.1, seed=sd).shade(nm, 0, 0, 1, 0.15, -14)
         A.text(nm, 0.15, 0.25, txt, INK)
         scribble(A, nm, 0.12, 0.55, 0.88, 0.9, 4, INK, seed=sd + 10)

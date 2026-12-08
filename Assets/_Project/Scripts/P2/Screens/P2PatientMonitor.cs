@@ -16,7 +16,7 @@ namespace Houston.P2
         protected override void Awake()
         {
             frameSize = new Vector2Int(160, 120);
-            if (!infection) infection = FindFirstObjectByType<P2InfectionStatus>();
+            if (!infection) infection = FindAnyObjectByType<P2InfectionStatus>();
             base.Awake();
         }
 

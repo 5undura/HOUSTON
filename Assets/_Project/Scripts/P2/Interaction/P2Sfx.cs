@@ -25,7 +25,7 @@ namespace Houston.P2
             get
             {
                 if (inst) return inst;
-                inst = FindFirstObjectByType<P2Sfx>();
+                inst = FindAnyObjectByType<P2Sfx>();
                 if (!inst) inst = new GameObject("P2_Sfx").AddComponent<P2Sfx>();
                 return inst;
             }
@@ -60,6 +60,8 @@ namespace Houston.P2
         {
             if (clips.TryGetValue(k, out var c)) return c;
             if (clipOverrides != null) foreach (var o in clipOverrides) if (o.kind == k && o.clip) return clips[k] = o.clip;
+            var file = Resources.Load<AudioClip>("Audio/SFX_" + k);   // Assets/_Project/Resources/Audio/SFX_<Kind>.wav
+            if (file) return clips[k] = file;
             return clips[k] = Synth(k);
         }
 

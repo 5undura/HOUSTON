@@ -26,13 +26,16 @@ namespace Houston.P1
 
         static void Attach()
         {
-            var controls = Object.FindFirstObjectByType<P1BasicControls>();
+            var controls = Object.FindAnyObjectByType<P1BasicControls>();
             if (!controls) return;
             if (!controls.GetComponent<P1ViewSmoother>()) controls.gameObject.AddComponent<P1ViewSmoother>();
-            var hub = controls.GetComponent<P1PressFeedback>() ?? controls.gameObject.AddComponent<P1PressFeedback>();
+            var hub = controls.GetComponent<P1PressFeedback>(); if (!hub) hub = controls.gameObject.AddComponent<P1PressFeedback>();
             hub.HookAll();
             var menu = HoustonPauseMenu.Ensure(controls.gameObject);
             menu.showMouseAndMotion = false;
+            P1ShipAtmosphere.Attach(Object.FindAnyObjectByType<P1Mission>());
+            P1WorldScreens.Attach(Object.FindAnyObjectByType<P1Mission>());   // 왼쪽 위 보조 패널 대신 실제 모니터에 표시
+            P1SmoothParts.Attach();   // 스위치·노브·슬라이더·전선 부드럽게   // 노션 SEQ04·05 정전·비상등·흔들림
             Houston.P2.P2Sfx.Play(Houston.P2.P2Sfx.Kind.Click, 0f);   // 효과음(+배경 웅웅거림) 준비
         }
     }

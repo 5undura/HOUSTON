@@ -85,7 +85,7 @@ namespace Houston.P2
             for (float a = 0f; a < 1f; a += Time.unscaledDeltaTime / 2f) { hud.SetCardAlpha(a); yield return null; }
             hud.SetCardAlpha(1f);
             yield return new WaitForSecondsRealtime(2f);
-            hud.ShowCard("SIGNAL LOST", "관제사가 의식을 잃었다. 조종사는 응답 없는 통신 속에 홀로 남는다.", "ENDING 03\n\nR  다시 시작", 1f);
+            hud.ShowCard("SIGNAL LOST", "관제사가 의식을 잃었다. 조종사는 응답 없는 통신 속에 홀로 남는다.", "R  다시 시작", 1f);
         }
     }
 }

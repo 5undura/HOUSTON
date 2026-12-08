@@ -128,13 +128,15 @@ namespace Houston.P1
         // Physical labels and UnityEvent arguments are 1-based.
         public void SelectWire(int number)
         {
-            if (number < 1 || number > P1MissionState.WireNames.Length) return;
+            if (number < 1 || number > P1MissionState.WireCount) return;
             selectedWire = number - 1;
             Refresh();
         }
 
         public void CutWire() => Run(() => State.OperateWire(selectedWire, 0));
         public void ConnectTerminal(int number) => Run(() => State.OperateWire(selectedWire, number));
+        public void PressPanelPower() => Run(State.PressPanelPower);
+        public void TurnSystemKnob() => Run(State.TurnSystemKnob);
         public void ToggleSwitch(int number) => Run(() => State.ToggleSwitch(number - 1));
         public void ReplaceFuse(int number) => Run(() => State.ReplaceFuse(number - 1));
         public void TurnKnob(int number)
@@ -176,8 +178,8 @@ namespace Houston.P1
                 PaintLamp(flightLamp, color);
             }
             if (repairLamp != null)
-                PaintLamp(repairLamp, State.Stage != P1Stage.Diagnosis || State.CircuitReady ? Color.green :
-                    (scenario.redFaultLamp ? Color.red : new Color(1f, .48f, .04f)));
+                PaintLamp(repairLamp, State.Stage != P1Stage.Diagnosis ? Color.green :
+                    State.PanelPowered ? new Color(1f, .48f, .04f) : Color.red);
             string title = State.Stage == P1Stage.Ending ? $"ENDING {(int)State.Ending:00}" :
                 $"SEQ {(int)State.Stage:00} / {State.Stage}";
             string sync = State.SyncArmed ? (State.SyncCount > 0 ? $"SYNC {State.SyncCount}" : "GO - RESTART") : "";
@@ -206,18 +208,16 @@ namespace Houston.P1
 
         private string RepairReadout()
         {
-            string wires = "";
-            for (int i = 0; i < P1MissionState.WireNames.Length; i++)
+            string wires = State.Stage == P1Stage.Diagnosis ?
+                (State.PanelPowered ? "PANEL R-3  POWER ON\n" : "PANEL R-3  POWER OFF\n") : "PANEL R-3  OK\n";
+            for (int i = 0; i < P1MissionState.WireCount; i++)
             {
                 int terminal = State.Wire(i);
                 wires += $"{(selectedWire == i ? ">" : " ")}{P1MissionState.WireNames[i]}: " +
-                    (terminal == 0 ? "OPEN" : $"{(char)('A' + terminal - 1)} / T{terminal}") + "\n";
+                    (terminal == 0 ? "LOOSE" : terminal.ToString()) + "\n";
             }
-            string lamp = State.Stage == P1Stage.Diagnosis && !State.CircuitReady ? State.Lamp : "--";
-            return $"{wires}LAMP {lamp}   MAIN {Bit(0)}\nSW2 {Bit(1)}   SW3 {Bit(2)}\n" +
-                $"KNOB: {State.Knob(0)} {State.Knob(1)} {State.Knob(2)}\n" +
-                $"SLIDE: {State.Slider(0)} {State.Slider(1)} {State.Slider(2)} {State.Slider(3)}\n" +
-                $"FUSE: {(State.Fuse(0) ? "OK" : "BLOWN")} / {(State.Fuse(1) ? "OK" : "BLOWN")}";
+            return $"{wires}SW2 {Bit(1)}   SW3 {Bit(2)}\n" +
+                $"SLIDE: {State.Slider(0)} {State.Slider(1)} {State.Slider(2)} {State.Slider(3)}";
         }
 
         private string Bit(int i) => State.Switch(i) ? "ON" : "OFF";
