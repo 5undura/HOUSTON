@@ -5,33 +5,25 @@ import sys, os, random
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
-FONT = "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"
-FONTB = "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc"
-KR = 1  # ttc 안의 KR 인덱스
+FONT = FONTB = "/System/Library/Fonts/AppleSDGothicNeo.ttc"   # 12/8 맥 폰트로 (예전: 리눅스 Noto CJK)
+KR, KRB = 0, 6  # ttc 안의 Regular / Bold 인덱스
 
+# 12/8 노션 "게임엔진 퍼즐 요소 정리" SEQ02 기준. R3(조종 장치)이 정답, R1·R5는 같은 양식의 속임용
 MANUALS = {
- "R3": ("항법 버스 수리 절차", "NAV BUS", [
-   "작업 전에 주 스위치(SW-MAIN)를 내린다.",
-   "노란 전선이 끊어져 있으면 파란 전선을 자른다. 끊어져 있지 않으면 흰 전선을 자른다.",
-   "검은 전선이 B 단자에 꽂혀 있으면 검은 전선을 자른다. 아니면 건너뛴다.",
-   "노란 전선을, 빨간 전선이 꽂힌 단자의 다음 글자 단자에 연결한다.",
-   "표시등이 주황이면 퓨즈 F2를, 빨강이면 F1을 교체한다.",
-   "주 스위치를 올리고 시스템 PC에서 재시작한다."]),
- "R1": ("생명 유지 버스 수리 절차", "LIFE SUPPORT BUS", [
-   "작업 전에 주 스위치(SW-MAIN)를 내린다.",
-   "초록 전선이 끊어져 있으면 빨간 전선을 자른다. 끊어져 있지 않으면 노란 전선을 자른다.",
-   "파란 전선이 C 단자에 꽂혀 있으면 파란 전선을 자른다. 아니면 건너뛴다.",
-   "초록 전선을, 흰 전선이 꽂힌 단자의 앞 글자 단자에 연결한다.",
-   "표시등이 빨강이면 퓨즈 F2를, 주황이면 F1을 교체한다.",
-   "주 스위치를 올리고 산소 순환을 확인한 뒤 재시작한다."]),
- "R5": ("통신 버스 수리 절차", "COMM BUS", [
-   "작업 전에 주 스위치(SW-MAIN)를 내린다.",
-   "흰 전선이 끊어져 있으면 검은 전선을 자른다. 끊어져 있지 않으면 파란 전선을 자른다.",
-   "빨간 전선이 A 단자에 꽂혀 있으면 빨간 전선을 자른다. 아니면 건너뛴다.",
-   "흰 전선을, 노란 전선이 꽂힌 단자의 다음 글자 단자에 연결한다.",
-   "표시등이 주황이면 퓨즈 F1을, 빨강이면 F2를 교체한다.",
-   "주 스위치를 올리고 안테나를 정렬한 뒤 재시작한다."]),
+ "R3": ("조종 장치 회로 복구 절차", "FLIGHT CONTROL", [
+   "초록색 파워 버튼을 누른다.",
+   "파란색 전선은 3번, 노란색 전선은 1번, 빨간색 전선은 2번, 주황색 전선은 5번 단자에 꽂는다."]),
+ "R1": ("생명 유지 회로 복구 절차", "LIFE SUPPORT", [
+   "빨간색 파워 버튼을 누른다.",
+   "파란색 전선은 1번, 노란색 전선은 4번, 빨간색 전선은 3번, 주황색 전선은 2번 단자에 꽂는다."]),
+ "R5": ("통신 회로 복구 절차", "COMMUNICATION", [
+   "노란색 파워 버튼을 누른다.",
+   "파란색 전선은 5번, 노란색 전선은 2번, 빨간색 전선은 1번, 주황색 전선은 4번 단자에 꽂는다."]),
 }
+WIRE_RGB = {"파란색": (52, 92, 170), "노란색": (214, 178, 40), "빨간색": (176, 44, 36), "주황색": (220, 120, 40)}
+WIRING = {"R3": [("파란색", 3), ("노란색", 1), ("빨간색", 2), ("주황색", 5)],
+          "R1": [("파란색", 1), ("노란색", 4), ("빨간색", 3), ("주황색", 2)],
+          "R5": [("파란색", 5), ("노란색", 2), ("빨간색", 1), ("주황색", 4)]}
 INK = (38, 36, 40); RED = (150, 40, 36); PAPER = (222, 216, 196)
 
 
@@ -60,7 +52,7 @@ def page(code, title, eng, steps, seed):
         a -= (np.exp(-((xx - cx) ** 2 + (yy - cy) ** 2) / (2 * r * r)) * rng.uniform(8, 18))[..., None] * np.array([0.6, 0.8, 1.2])
     im = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)); d = ImageDraw.Draw(im)
     f_s = ImageFont.truetype(FONT, 15, index=KR); f_m = ImageFont.truetype(FONT, 19, index=KR)
-    f_b = ImageFont.truetype(FONTB, 24, index=KR); f_big = ImageFont.truetype(FONTB, 64, index=KR)
+    f_b = ImageFont.truetype(FONTB, 24, index=KRB); f_big = ImageFont.truetype(FONTB, 64, index=KRB)
     # 머리줄
     d.text((32, 26), "B-07 정비 매뉴얼", font=f_s, fill=INK)
     d.text((32, 46), "M-" + code, font=f_b, fill=INK)
@@ -77,6 +69,17 @@ def page(code, title, eng, steps, seed):
         for ln in wrap(d, st, f_m, W - 96):
             d.text((60, y), ln, font=f_m, fill=INK); y += 27
         y += 12
+    # 단자 연결표 (2단계 내용을 표로 한 번 더)
+    y += 18
+    d.text((32, y), "단자 연결표", font=f_b, fill=INK); y += 38
+    d.rectangle([30, y, W - 30, y + 4 * 46 + 8], outline=INK, width=2)
+    for k, (cname, num) in enumerate(WIRING[code]):
+        ry = y + 8 + k * 46
+        d.rectangle([48, ry + 8, 120, ry + 30], fill=WIRE_RGB[cname], outline=INK)
+        d.text((136, ry + 6), cname + " 전선", font=f_m, fill=INK)
+        d.text((300, ry + 6), "→", font=f_m, fill=INK)
+        d.text((340, ry), f"{num}번", font=f_b, fill=INK)
+        if k < 3: d.line([(40, ry + 42), (W - 40, ry + 42)], fill=(170, 164, 150), width=1)
     d.line([(30, H - 92), (W - 30, H - 92)], fill=(120, 116, 110), width=1)
     d.text((32, H - 82), "작업 순서를 바꾸지 말 것. 패널 번호를 먼저 확인할 것.", font=f_s, fill=INK)
     d.text((32, H - 58), "2049 개정  ·  관제 B-07 보관용", font=f_s, fill=(90, 86, 84))

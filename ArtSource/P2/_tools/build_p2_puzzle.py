@@ -56,8 +56,8 @@ def quad(m, pts, role, uv=((0, 0), (1, 0), (1, 1), (0, 1))):
 
 # 탐사선 데이터 = 구현설계 문서 SEQ01 표 (값 확정 12/2 전 임시본). 실종 연도·최종 수신 구역만 판에 있고 모양은 터미널 db에 있음
 VESSELS = [("HX-01", "ARGO", "2041", "D-6", "LOST"), ("HX-03", "KESTREL", "2061", "B-5", "LOST"),
-           ("HX-04", "MARLOW", "2051", "A-2", "?"), ("HX-07", "TALOS", "2051", "F-3", "LOST"),
-           ("HX-09", "ORPHEUS", "2061", "C-7", "LOST"), ("HX-12", "WREN", "2031", "A-4", "LOST")]
+           ("HX-04", "MARLOW", "2051", "A-2", "LOST"), ("HX-07", "TALOS", "2051", "F-3", "LOST"),
+           ("HX-09", "ORPHEUS", "2061", "C-7", "LOST"), ("HX-12", "WREN", "2031", "A-4", "?")]   # 12/8 노션 기준 SEQ01 정답 = HX-12 WREN
 STCOL = {"LOST": RED, "?": AMBER}
 
 

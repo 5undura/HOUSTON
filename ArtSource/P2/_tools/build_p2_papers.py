@@ -241,7 +241,7 @@ def vessel_plan(v, seed):
     for k, (a, b) in enumerate(rows):
         d.text((tx, 112 + k * 64), a, font=f(14), fill=BPD); d.text((tx, 132 + k * 64), b, font=f(20, BOLD), fill=BPL)
     d.text((24, H - 36), f"B-07 기록 보관  ·  {sid}", font=f(13), fill=BPD)
-    if sid == "HX-04":   # 손글씨 메모
+    if sid == "HX-12":   # 손글씨 메모 (12/8 노션 기준 SEQ01 정답 = HX-12 WREN)
         d.text((40, H - 90), "← 마지막 신호 이후 행방 불명", font=f(17, MED), fill=(240, 200, 120))
     return finish(im)
 
