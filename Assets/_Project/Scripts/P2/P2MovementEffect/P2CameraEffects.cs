@@ -40,6 +40,53 @@ public class P2CameraEffects : MonoBehaviour
     [Range(0f, 1.5f)] public float infectedIdleSwayDegrees = 0.5f;
     [Range(0f, 0.7f)] public float maxStumbleSlowdown = 0.45f;
 
+    [Header("Severe Infection Episode - Free Exploration Only")]
+    public bool enableSevereEpisodes = true;
+    [Range(0f, 1f)] public float severeEpisodeStartInfection = 0.50f;
+    [Tooltip("Random seconds between head-bowing reactions when infection is 50%.")]
+    public Vector2 severeIntervalAt50 = new Vector2(26f, 38f);
+    [Tooltip("Random seconds between reactions when infection is 100%.")]
+    public Vector2 severeIntervalAt100 = new Vector2(11f, 18f);
+    [Tooltip("Duration of a reaction (seconds) at 50% infection.")]
+    public Vector2 severeDurationAt50 = new Vector2(1.6f, 2.2f);
+    [Tooltip("Duration at 100% infection.")]
+    public Vector2 severeDurationAt100 = new Vector2(2.3f, 3.4f);
+    [Range(0.1f, 1f)] public float severeEpisodeSpeedMultiplier = 0.30f;
+    [Range(0.1f, 1f)] public float severeMouseMultiplierAt50 = 0.65f;
+    [Range(0.1f, 1f)] public float severeMouseMultiplierAt100 = 0.35f;
+    [Range(0f, 12f)] public float severeHeadBowDegrees = 7f;
+    [Range(0f, 10f)] public float severeHeadShakeDegrees = 3.5f;
+    [Range(0f, 0.15f)] public float severeHeadDropMeters = 0.07f;
+    [Range(0f, 6f)] public float severeFovVariationDegrees = 1.8f;
+
+    [Header("After Puzzle Exit - Optional Reaction")]
+    public bool enableExitReactions = true;
+    [Tooltip("Chance of a temporary after-interaction effect at 100% infection.")]
+    [Range(0f, 1f)] public float exitReactionChanceAt100 = 0.85f;
+    [Range(0.1f, 1f)] public float exitMouseSensitivityMultiplier = 0.42f;
+    public Vector2 exitReactionDuration = new Vector2(1.2f, 2.3f);
+
+    [Header("Focus Mode: Reduce Infection Visual Effects")]
+    [Tooltip("Visual symptoms are 2/3 as strong when inspecting a puzzle. Healthy baseline remains.")]
+    [Range(0f, 1f)] public float focusedInfectionVisualMultiplier = 2f / 3f;
+    [Min(0.1f)] public float focusVisualBlendSpeed = 6f;
+
+    [Header("Incubator: Smooth Reclined Visual Blend")]
+    [Tooltip("Optional dedicated global Volume with Color Adjustments / Post Exposure override. Without it, vignette still darkens slightly.")]
+    [SerializeField] private Volume incubatorExposureVolume;
+    [Range(-0.8f, 0f)] public float incubatorExposureOffset = -0.25f;
+    [Range(0f, 0.2f)] public float incubatorAdditionalVignette = 0.055f;
+    [Range(0.3f, 1f)] public float incubatorBreathingRateMultiplier = 0.65f;
+    [Range(0.1f, 1f)] public float incubatorBreathingMotionMultiplier = 0.45f;
+    [Min(0.1f)] public float incubatorBlendSpeed = 2.5f;
+
+    [Header("Stress Zoom: Brief Narrowing of FOV")]
+    [Tooltip("Occasional slight zoom-in; independent from the existing FOV widening.")]
+    public bool enableStressZoom = true;
+    [Range(0f, 3f)] public float maxStressZoomDegrees = 1.6f;
+    [Range(0f, 0.10f)] public float maxStressZoomForwardMeters = 0.035f;
+    [Range(0f, 0.6f)] public float subtleZoomWaveWeight = 0.20f;
+
     [Header("Infection Response - Shared Strength Curve")]
     [Tooltip("Higher values make symptoms grow slowly at first and much faster near 100% infection.")]
     [Range(1f, 3f)] public float infectionResponseExponent = 1.6f;
@@ -127,6 +174,31 @@ public class P2CameraEffects : MonoBehaviour
     private float walkingCyclePhase;
     private float breathingPhase;
     private float previousStress = -1f;
+    private float currentFocusEffectScale = 1f;
+    private float targetTreatmentBlend;
+    private float currentTreatmentBlend;
+    private bool inIncubatorSession;
+    private float idleSwayTime;
+    private ColorAdjustments incubatorColorAdjustments;
+    private float originalIncubatorExposure;
+    public float CurrentTreatmentBlend => currentTreatmentBlend;
+    public void SetTreatmentBlend(float value)
+    {
+        targetTreatmentBlend = Mathf.Clamp01(value);
+        inIncubatorSession = true;
+    }
+    public void EndTreatmentBlend()
+    {
+        targetTreatmentBlend = 0f;
+        inIncubatorSession = false;
+    }
+    private float smoothedGameplayFov;
+    public float BaseGameplayFov => baseFov;
+    public float GameplayFov => smoothedGameplayFov;
+    public float NormalizedInfection => infection != null ? Mathf.Clamp01(infection.Normalized) : 0f;
+    public Quaternion CurrentVisualSway =>
+        effectPivot != null ? Quaternion.Inverse(baseLocalRotation) * effectPivot.localRotation : Quaternion.identity;
+
     private Vignette runtimeVignette;
     private DepthOfField runtimeDepthOfField;
 
@@ -160,6 +232,18 @@ public class P2CameraEffects : MonoBehaviour
     private float stressBlurPulse;
     private bool wasStressEligible;
 
+    // Independent free-roam reaction and after-focus reaction state.
+    private float nextSevereEpisodeTime = float.PositiveInfinity;
+    private float severeEpisodeStart = -999f;
+    private float severeEpisodeDuration = 1f;
+    private float severeEpisodePulse;
+    private float severeEpisodeSeverity;
+    private bool wasSevereEligible;
+    private float exitReactionStart = -999f;
+    private float exitReactionTime = 1f;
+    private float exitReactionPulse;
+    private float exitReactionSeverity;
+
     private void Awake()
     {
         if (movement == null) movement = GetComponent<P2FirstPersonController>();
@@ -174,9 +258,22 @@ public class P2CameraEffects : MonoBehaviour
         baseLocalPosition = effectPivot.localPosition;
         baseLocalRotation = effectPivot.localRotation;
         baseFov = playerCamera.fieldOfView;
+        smoothedGameplayFov = baseFov;
 
         SaveOriginalFog();
         ConfigureBlurVolume();
+        if (incubatorExposureVolume != null)
+        {
+            VolumeProfile p = incubatorExposureVolume.profile;
+            if (p != null && p.TryGet<ColorAdjustments>(out incubatorColorAdjustments))
+            {
+                incubatorColorAdjustments.active = true;
+                incubatorColorAdjustments.postExposure.overrideState = true;
+                originalIncubatorExposure = incubatorColorAdjustments.postExposure.value;
+                incubatorExposureVolume.weight = 1f;
+            }
+            else Debug.LogWarning("Incubator exposure Volume requires a Color Adjustments override.", this);
+        }
 
         if (vignetteVolume != null)
         {
@@ -208,15 +305,29 @@ public class P2CameraEffects : MonoBehaviour
         ScheduleStumble(now);
         ScheduleStressBlur(now);
         previousStress = InfectionStress(Mathf.Clamp01(infection.Normalized));
+        nextSevereEpisodeTime = float.PositiveInfinity;
     }
 
     private void Update()
     {
         if (!initialized) return;
 
+        currentTreatmentBlend = Mathf.MoveTowards(currentTreatmentBlend,
+            targetTreatmentBlend, Time.deltaTime * incubatorBlendSpeed);
+        if (incubatorColorAdjustments != null)
+            incubatorColorAdjustments.postExposure.value = originalIncubatorExposure +
+                incubatorExposureOffset * currentTreatmentBlend;
         float now = Time.time;
         float inf = Mathf.Clamp01(infection.Normalized);
         float stress = InfectionStress(inf);
+        float focusTarget = movement.IsInteracting
+            ? (inIncubatorSession
+                ? Mathf.Lerp(1f, focusedInfectionVisualMultiplier, currentTreatmentBlend)
+                : focusedInfectionVisualMultiplier)
+            : 1f;
+        currentFocusEffectScale = Mathf.MoveTowards(
+            currentFocusEffectScale, focusTarget, focusVisualBlendSpeed * Time.deltaTime);
+        float visualStress = stress * currentFocusEffectScale;
 
         // When the infection rises quickly via the test UI, let stronger effects
         // become noticeable shortly rather than waiting for old healthy timers.
@@ -278,6 +389,8 @@ public class P2CameraEffects : MonoBehaviour
             ? Pulse(now, stressBlurStart, stressBlurDuration)
             : 0f;
 
+        UpdateSevereEpisodes(now, inf);
+
         // Continuous 0..25% slowdown; temporary stumble dips share the same cap.
         // Thus infection never reduces regular movement by more than 25%.
         float speedReductionCap = Mathf.Clamp(maxInfectionSpeedReduction, 0f, 0.25f);
@@ -285,6 +398,16 @@ public class P2CameraEffects : MonoBehaviour
         float stumbleExtra = (speedReductionCap - continuousSlowdown)
                            * Mathf.Clamp01(maxStumbleSlowdown * stumblePulse);
         movement.StatusSpeedMultiplier = 1f - (continuousSlowdown + stumbleExtra);
+        // The 70%-slowdown episode multiplies CURRENT movement speed,
+        // not the base speed or the existing 25% infection reduction.
+        movement.EpisodeSpeedMultiplier = Mathf.Lerp(
+            1f, severeEpisodeSpeedMultiplier, severeEpisodePulse);
+        float severity = Mathf.InverseLerp(severeEpisodeStartInfection, 1f, inf);
+        float duringSevere = Mathf.Lerp(1f,
+            Mathf.Lerp(severeMouseMultiplierAt50, severeMouseMultiplierAt100, severity),
+            severeEpisodePulse);
+        float afterExit = Mathf.Lerp(1f, exitMouseSensitivityMultiplier, exitReactionPulse);
+        movement.EpisodeLookSensitivityMultiplier = Mathf.Min(duringSevere, afterExit);
 
         if (blurVolume != null)
         {
@@ -294,7 +417,7 @@ public class P2CameraEffects : MonoBehaviour
                 float regularBlur = blurPulse * Mathf.Lerp(0.20f, 1f, stress);
                 float infectionBlur = 0.05f * stress;
                 float oldBlur = Mathf.Clamp01(regularBlur + 0.85f * nauseaPulse
-                              + 0.95f * stumblePulse + infectionBlur);
+                              + 0.95f * stumblePulse + infectionBlur) * currentFocusEffectScale;
 
                 // The new stress effect temporarily dominates the DOF volume.
                 // Higher infection makes the same short episode blur more strongly.
@@ -305,25 +428,28 @@ public class P2CameraEffects : MonoBehaviour
                 // At lower infection, even a high serialized Inspector value
                 // is toned down; strength grows nonlinearly as infection rises.
                 float stressBlur = stressBlurPulse * stressBlurPeak * stressStrength
-                                 * Mathf.Lerp(0.28f, 1f, stress);
+                                 * Mathf.Lerp(0.28f, 1f, stress) * currentFocusEffectScale;
 
                 // Even with no transient event, distant objects remain out of focus.
                 // Symptoms bring the blur forward and increase its radius.
                 float distanceBaseline = enableDistanceBlur
                     ? Mathf.Lerp(healthyDistanceBlurWeight,
-                        infectedDistanceBlurWeight, stress)
+                        infectedDistanceBlurWeight, visualStress)
                     : 0f;
-                target = Mathf.Clamp01(Mathf.Max(oldBlur, stressBlur, distanceBaseline))
-                         * blurWeightLimit;
+                float episodeBlur = Mathf.Max(
+                    severeEpisodePulse * Mathf.Lerp(0.30f, 0.75f, severity),
+                    exitReactionPulse * 0.95f);
+                target = Mathf.Clamp01(Mathf.Max(oldBlur, stressBlur,
+                    distanceBaseline, episodeBlur)) * blurWeightLimit;
 
-                UpdateDistanceDepthOfField(stress);
+                UpdateDistanceDepthOfField(visualStress);
             }
             float speed = target > blurVolume.weight ? blurRiseSpeed : blurRecoverySpeed;
             blurVolume.weight = Mathf.MoveTowards(
                 blurVolume.weight, target, Time.deltaTime * speed);
         }
 
-        UpdateDistanceFog(stress);
+        UpdateDistanceFog(visualStress);
         UpdateVignette(now, inf);
     }
 
@@ -334,13 +460,34 @@ public class P2CameraEffects : MonoBehaviour
         float t = Time.time;
         float inf = Mathf.Clamp01(infection.Normalized);
         float stress = InfectionStress(inf);
+        float visualStress = stress * currentFocusEffectScale;
+
+        // Stress zoom briefly narrows FOV AND nudges the normal camera forwards.
+        // This stays a separate sensation from the existing FOV-widening pulses.
+        float zoomStrength = 0f;
+        if (enableStressZoom)
+        {
+            float zoomEvent = Mathf.Clamp01(Mathf.Max(
+                nauseaPulse * 0.70f, stumblePulse * 0.90f,
+                stressBlurPulse * 0.65f));
+            float zoomWave = 0.5f + 0.5f * SignedNoise(t * 0.80f, 54.2f);
+            zoomStrength = Mathf.Clamp01(
+                zoomEvent * Mathf.Lerp(0.08f, 1f, stress)
+                + subtleZoomWaveWeight * visualStress * zoomWave);
+            zoomStrength *= currentFocusEffectScale;
+        }
 
         // One shared rhythm for subtle physical breathing and the FOV inhale/exhale.
         float breathsPerMinute = Mathf.Lerp(
             healthyBreathsPerMinute, infectedBreathsPerMinute, inf);
+        breathsPerMinute *= Mathf.Lerp(1f, incubatorBreathingRateMultiplier,
+                                     currentTreatmentBlend);
         breathingPhase += Time.deltaTime * breathsPerMinute / 60f * Mathf.PI * 2f;
         if (breathingPhase >= Mathf.PI * 2f)
             breathingPhase %= Mathf.PI * 2f;
+        // Noise must advance by integrating velocity, not t * changingMultiplier,
+        // otherwise changing the treatment blend makes the image jump.
+        idleSwayTime += Time.deltaTime * Mathf.Lerp(1f, 0.55f, currentTreatmentBlend);
 
         float actualMoveSpeed = movement.moveSpeed * movement.StatusSpeedMultiplier;
         float walk = Mathf.Clamp01(movement.PlanarSpeed / Mathf.Max(actualMoveSpeed, 0.01f));
@@ -354,13 +501,15 @@ public class P2CameraEffects : MonoBehaviour
             // Subtle breathing continues even if infection does not change.
             float breathWave = -Mathf.Cos(breathingPhase);
             offset.y += breathWave * idleBreathingHeight
-                      * Mathf.Lerp(1f, 1.4f, stress);
+                      * Mathf.Lerp(1f, 1.4f, visualStress)
+                      * Mathf.Lerp(1f, incubatorBreathingMotionMultiplier, currentTreatmentBlend);
 
             // Slow irregular sway in all directions (not a fixed repeating pattern).
-            float idleX = SignedNoise(t * 0.43f, 13.31f);
-            float idleY = SignedNoise(39.28f, t * 0.38f);
-            float idleZ = SignedNoise(t * 0.35f, 72.19f);
-            float idleDegrees = idleSwayDegrees + stress * infectedIdleSwayDegrees;
+            float idleX = SignedNoise(idleSwayTime * 0.43f, 13.31f);
+            float idleY = SignedNoise(39.28f, idleSwayTime * 0.38f);
+            float idleZ = SignedNoise(idleSwayTime * 0.35f, 72.19f);
+            float idleDegrees = (idleSwayDegrees + visualStress * infectedIdleSwayDegrees)
+                * Mathf.Lerp(1f, 0.65f, currentTreatmentBlend);
             rotation.x += idleX * idleDegrees;
             rotation.y += idleY * idleDegrees * 0.5f;
             rotation.z += idleZ * idleDegrees * 0.75f;
@@ -379,16 +528,20 @@ public class P2CameraEffects : MonoBehaviour
                 walkingCyclePhase %= Mathf.PI * 2f;
             float cycle = walkingCyclePhase;
             offset.y += Mathf.Sin(cycle * 2f) * walkingBobHeight
-                      * movementBlend * Mathf.Lerp(1f, 1.2f, stress);
+                      * movementBlend * Mathf.Lerp(1f, 1.2f, visualStress);
             offset.x += Mathf.Cos(cycle) * walkingBobHeight * 0.45f
-                      * movementBlend * Mathf.Lerp(1f, 1.2f, stress);
+                      * movementBlend * Mathf.Lerp(1f, 1.2f, visualStress);
             rotation.z += Mathf.Sin(cycle) * walkingRollDegrees * movementBlend;
             rotation.x += Mathf.Cos(cycle * 2f) * 0.13f * movementBlend;
+
+            // A few centimeters of forward camera movement adds a genuine push-in
+            // without moving the player's CharacterController.
+            offset.z += maxStressZoomForwardMeters * zoomStrength;
 
             // Infection episodes: lower-frequency drift rather than rapid camera jitter.
             float episode = (nauseaPulse + stumblePulse * 1.45f
                           + stressBlurPulse * 0.25f)
-                          * Mathf.Lerp(0.25f, 1f, stress);
+                          * Mathf.Lerp(0.25f, 1f, stress) * currentFocusEffectScale;
             float nx = SignedNoise(t * 1.45f, 8.44f);
             float ny = SignedNoise(22.13f, t * 1.16f);
             float nz = SignedNoise(t * 1.28f, 91.6f);
@@ -398,6 +551,24 @@ public class P2CameraEffects : MonoBehaviour
             offset.x += nx * 0.028f * episode;
             offset.y += ny * 0.020f * episode;
         }
+
+        // Human-like involuntary bow and two-way head shake. Head movements
+        // blend to zero at both ends; never rotate the player's ViewRoot directly.
+        float severityRatio = Mathf.InverseLerp(severeEpisodeStartInfection, 1f, inf);
+        float bow = severeEpisodePulse;
+        float after = exitReactionPulse;
+        float reactionTime = after > bow
+            ? Mathf.Max(0f, t - exitReactionStart)
+            : Mathf.Max(0f, t - severeEpisodeStart);
+        float headShake = Mathf.Sin(reactionTime * Mathf.PI * 2f
+            * Mathf.Lerp(2.1f, 3.0f, severityRatio));
+        float shakeEnvelope = Mathf.Max(bow * Mathf.Lerp(0.65f, 1f, severityRatio),
+            after * exitReactionSeverity);
+        rotation.x += severeHeadBowDegrees * bow + 2f * after;
+        rotation.y += severeHeadShakeDegrees * headShake * shakeEnvelope;
+        rotation.z += severeHeadShakeDegrees * 0.55f * headShake * shakeEnvelope;
+        offset.y -= severeHeadDropMeters * bow + 0.025f * after;
+        offset.z += 0.012f * bow;
 
         float smooth = 1f - Mathf.Exp(-10f * Time.deltaTime);
         effectPivot.localPosition = Vector3.Lerp(
@@ -417,6 +588,12 @@ public class P2CameraEffects : MonoBehaviour
                 : Mathf.Lerp(midBreathFovDegrees, infectedBreathFovDegrees,
                     Mathf.Pow((inf - 0.5f) * 2f, 1.7f));
             float inhale = 0.5f - 0.5f * Mathf.Cos(breathingPhase);
+            // Keep breathing frequency, but diminish its infection-related visual strength in focus mode.
+            float healthyAmplitude = healthyBreathFovDegrees;
+            breathDegrees = healthyAmplitude +
+                (breathDegrees - healthyAmplitude) * currentFocusEffectScale;
+            breathDegrees *= Mathf.Lerp(1f, incubatorBreathingMotionMultiplier,
+                                       currentTreatmentBlend);
             targetFov += breathDegrees * inhale;  // Inhale expands, exhale returns.
         }
 
@@ -427,17 +604,33 @@ public class P2CameraEffects : MonoBehaviour
             float episodicFov = Mathf.Clamp01(
                 nauseaPulse * 0.70f + stumblePulse * 0.95f
                 + stressBlurPulse * 0.40f);
-            targetFov += maxExtraFov * episodicFov * Mathf.Lerp(0.15f, 1f, stress);
+            targetFov += maxExtraFov * episodicFov * Mathf.Lerp(0.15f, 1f, stress)
+                      * currentFocusEffectScale;
         }
+
+        if (enableStressZoom)
+        {
+            // Narrow FOV for lens zoom; physical zoom drift was applied above.
+            targetFov -= maxStressZoomDegrees * zoomStrength;
+        }
+
+        // Mild inconsistent focus/vision shift during a severe episode.
+        targetFov += severeFovVariationDegrees * severeEpisodePulse
+            * (0.50f * Mathf.Sin((t - severeEpisodeStart) * 4.1f) - 0.50f);
+        targetFov -= 0.7f * exitReactionPulse;
+
+        targetFov = Mathf.Clamp(targetFov, 40f, 100f);
         float fovSmooth = 1f - Mathf.Exp(-5.5f * Time.deltaTime);
-        playerCamera.fieldOfView = Mathf.Lerp(playerCamera.fieldOfView, targetFov, fovSmooth);
+        // Independent smoothing avoids focus-mode FOV overrides causing feedback/jumps.
+        smoothedGameplayFov = Mathf.Lerp(smoothedGameplayFov, targetFov, fovSmooth);
+        playerCamera.fieldOfView = smoothedGameplayFov;
     }
 
     private void UpdateVignette(float now, float inf)
     {
         if (runtimeVignette == null) return;
 
-        float stress = InfectionStress(inf);
+        float stress = InfectionStress(inf) * currentFocusEffectScale;
         float intensity = 0f;
         if (enableVignette)
         {
@@ -466,7 +659,9 @@ public class P2CameraEffects : MonoBehaviour
 
             intensity = baseline
                 + irregular * fluctuationAmount
-                + vignetteEventBoost * episodic * Mathf.Lerp(0.25f, 1f, stress);
+                + vignetteEventBoost * episodic * Mathf.Lerp(0.25f, 1f, stress)
+                  * currentFocusEffectScale
+                + currentTreatmentBlend * incubatorAdditionalVignette;
         }
 
         float k = 1f - Mathf.Exp(-vignetteSmoothSpeed * Time.deltaTime);
@@ -539,7 +734,9 @@ public class P2CameraEffects : MonoBehaviour
             stressBlurPulse * Mathf.Lerp(0.4f, 1f, stress),
             blurPulse * Mathf.Lerp(0.05f, 0.65f, stress),
             nauseaPulse * Mathf.Lerp(0.1f, 0.8f, stress),
-            stumblePulse * 0.9f));
+            stumblePulse * 0.9f,
+            severeEpisodePulse * 0.85f,
+            exitReactionPulse * 1f) * currentFocusEffectScale);
 
         start = Mathf.Lerp(start, Mathf.Max(0f, gaussianBlurStart), focusLoss);
         end = Mathf.Lerp(end, Mathf.Max(gaussianBlurStart + 0.1f, gaussianBlurEnd), focusLoss);
@@ -547,6 +744,28 @@ public class P2CameraEffects : MonoBehaviour
         runtimeDepthOfField.gaussianEnd.value = Mathf.Max(start + 0.1f, end);
         runtimeDepthOfField.gaussianMaxRadius.value = Mathf.Clamp(
             radius + focusLoss * 0.10f, 0.5f, 1.5f);
+    }
+
+    // Called by the interaction manager in LateUpdate, after this component's
+    // normal Update() configured its distance DOF. This is transient only:
+    // zero restores the current infection-based DOF without changing Volume assets.
+    public void ApplyInteractionTransitionBlur(float amount)
+    {
+        if (!initialized || !enableBlur || !autoConfigureDepthOfField ||
+            runtimeDepthOfField == null || blurVolume == null) return;
+
+        float currentStress = InfectionStress(NormalizedInfection) * currentFocusEffectScale;
+        UpdateDistanceDepthOfField(currentStress);
+        float strength = Mathf.Clamp01(amount);
+        if (strength <= 0f) return;
+
+        float start = Mathf.Lerp(runtimeDepthOfField.gaussianStart.value, 0.06f, strength);
+        float end = Mathf.Lerp(runtimeDepthOfField.gaussianEnd.value, 0.60f, strength);
+        runtimeDepthOfField.gaussianStart.value = Mathf.Max(0f, start);
+        runtimeDepthOfField.gaussianEnd.value = Mathf.Max(start + 0.1f, end);
+        runtimeDepthOfField.gaussianMaxRadius.value = Mathf.Lerp(
+            runtimeDepthOfField.gaussianMaxRadius.value, 1.5f, strength);
+        blurVolume.weight = Mathf.Max(blurVolume.weight, Mathf.Lerp(0.86f, 1f, strength));
     }
 
     private void SaveOriginalFog()
@@ -609,6 +828,98 @@ public class P2CameraEffects : MonoBehaviour
         RenderSettings.fogEndDistance = originalFogEndDistance;
         RenderSettings.fogColor = originalFogColor;
         fogIsApplied = false;
+    }
+
+    // Stops full-body episodes while a puzzle is focused; keep normal focus effects.
+    public void SuppressTransientEpisodes()
+    {
+        severeEpisodeStart = -999f;
+        exitReactionStart = -999f;
+        severeEpisodePulse = 0f;
+        exitReactionPulse = 0f;
+        wasSevereEligible = false;
+        nextSevereEpisodeTime = float.PositiveInfinity;
+        if (movement != null)
+        {
+            movement.EpisodeSpeedMultiplier = 1f;
+            movement.EpisodeLookSensitivityMultiplier = 1f;
+        }
+    }
+
+    // Called exactly once after the ESC return animation finishes.
+    public void TryTriggerPostInteractionReaction()
+    {
+        if (!initialized || !enabled || !enableExitReactions || movement == null ||
+            movement.IsInteracting || infection == null) return;
+
+        float inf = Mathf.Clamp01(infection.Normalized);
+        float chance = exitReactionChanceAt100 * Mathf.Pow(inf, 1.40f);
+        if (Random.value > chance) return;
+
+        exitReactionStart = Time.time;
+        exitReactionTime = RandomInterval(exitReactionDuration)
+                         * Mathf.Lerp(0.80f, 1.20f, inf);
+        exitReactionSeverity = Mathf.Lerp(0.35f, 1f, inf);
+        severeEpisodeStart = -999f;
+        severeEpisodePulse = 0f;
+        // Avoid stacking a new roam episode immediately over the exit reaction.
+        nextSevereEpisodeTime = Time.time + exitReactionTime +
+            Random.Range(4f, 8f);
+        wasSevereEligible = inf >= severeEpisodeStartInfection;
+    }
+
+    private void ScheduleSevereEpisode(float now, float inf, bool first)
+    {
+        float severity = Mathf.InverseLerp(severeEpisodeStartInfection, 1f, inf);
+        Vector2 interval = Vector2.Lerp(severeIntervalAt50, severeIntervalAt100,
+            Mathf.Pow(severity, 1.25f));
+        nextSevereEpisodeTime = now + (first ? Random.Range(4f, 8f)
+            : RandomInterval(interval));
+    }
+
+    private void UpdateSevereEpisodes(float now, float inf)
+    {
+        if (movement == null || movement.IsInteracting)
+        {
+            SuppressTransientEpisodes();
+            return;
+        }
+
+        // The first episode appears soon after crossing 50% for play testing.
+        bool eligible = enableSevereEpisodes && inf >= severeEpisodeStartInfection;
+        if (!eligible)
+        {
+            severeEpisodeStart = -999f;
+            nextSevereEpisodeTime = float.PositiveInfinity;
+        }
+        else if (!wasSevereEligible)
+        {
+            ScheduleSevereEpisode(now, inf, true);
+        }
+        wasSevereEligible = eligible;
+
+        exitReactionPulse = Pulse(now, exitReactionStart, exitReactionTime)
+            * exitReactionSeverity;
+        if (eligible && now >= nextSevereEpisodeTime)
+        {
+            if (exitReactionPulse > 0f)
+            {
+                nextSevereEpisodeTime = now + exitReactionTime + Random.Range(3f, 7f);
+            }
+            else
+            {
+                severeEpisodeStart = now;
+                float severity = Mathf.InverseLerp(severeEpisodeStartInfection, 1f, inf);
+                severeEpisodeDuration = RandomInterval(
+                    Vector2.Lerp(severeDurationAt50, severeDurationAt100,
+                        Mathf.Pow(severity, 1.25f)));
+                severeEpisodeSeverity = severity;
+                ScheduleSevereEpisode(now + severeEpisodeDuration, inf, false);
+            }
+        }
+        severeEpisodePulse = eligible
+            ? Pulse(now, severeEpisodeStart, severeEpisodeDuration)
+            : 0f;
     }
 
     private void ScheduleStressBlur(float now)
@@ -675,6 +986,13 @@ public class P2CameraEffects : MonoBehaviour
     private void OnDisable()
     {
         if (!initialized) return;
+        currentFocusEffectScale = 1f;
+        targetTreatmentBlend = 0f;
+        currentTreatmentBlend = 0f;
+        inIncubatorSession = false;
+        if (incubatorColorAdjustments != null)
+            incubatorColorAdjustments.postExposure.value = originalIncubatorExposure;
+        SuppressTransientEpisodes();
         if (movement != null) movement.StatusSpeedMultiplier = 1f;
         if (effectPivot != null)
         {

@@ -9820,12 +9820,12 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 832575517}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 0}
+  m_Father: {fileID: 1813933079}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &832651803
 GameObject:
@@ -15062,6 +15062,7 @@ GameObject:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
+  m_Component:
   - component: {fileID: 1230199439}
   - component: {fileID: 1230199438}
   m_Layer: 0
@@ -15096,12 +15097,12 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1230199437}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
   m_LocalPosition: {x: 11.097031, y: 2.0708492, z: 1.1486899}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 0}
+  m_Father: {fileID: 1813933079}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &1238669878
 PrefabInstance:
@@ -21677,13 +21678,13 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1795811362}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 1008157596}
-  m_Father: {fileID: 0}
+  m_Father: {fileID: 1813933079}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!143 &1795811364
 CharacterController:
@@ -21729,6 +21730,7 @@ MonoBehaviour:
   gravity: -9.81
   mouseSensitivity: 0.09
   maxLookAngle: 80
+  lookSmoothTime: 0.07
 --- !u!114 &1795811366
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -21780,6 +21782,8 @@ MonoBehaviour:
   enableFovPulse: 1
   enableStumble: 1
   enableVignette: 1
+  enableDistanceBlur: 1
+  enableDistanceDarkening: 1
   idleBreathingHeight: 0.003
   idleSwayDegrees: 0.5
   idleWanderMeters: 0.004
@@ -21791,14 +21795,57 @@ MonoBehaviour:
   maxDisturbanceDegrees: 3.2
   infectedIdleSwayDegrees: 0.5
   maxStumbleSlowdown: 0.4
+  focusedInfectionVisualMultiplier: 0.6666667
+  focusVisualBlendSpeed: 6
+  enableStressZoom: 1
+  maxStressZoomDegrees: 1.6
+  maxStressZoomForwardMeters: 0.035
+  subtleZoomWaveWeight: 0.2
+  infectionResponseExponent: 1.6
+  maxInfectionSpeedReduction: 0.25
+  enableFovBreathing: 1
+  healthyBreathsPerMinute: 14
+  infectedBreathsPerMinute: 27
+  healthyBreathFovDegrees: 0.1
+  midBreathFovDegrees: 0.2
+  infectedBreathFovDegrees: 1
   blurIntervalHealthy: {x: 6, y: 10}
   blurIntervalInfected: {x: 2.8, y: 4.8}
   nauseaIntervalHealthy: {x: 28, y: 45}
   nauseaIntervalInfected: {x: 9, y: 16}
   stumbleInterval: {x: 11, y: 20}
+  stressBlurMinInfection: 0.2
+  stressBlurIntervalLow: {x: 13, y: 20}
+  stressBlurIntervalHigh: {x: 5, y: 9}
+  stressBlurDurationRange: {x: 1, y: 1.6}
+  stressBlurLowIntensity: 0.75
+  stressBlurHighIntensity: 1
+  blurRiseSpeed: 9
+  blurRecoverySpeed: 2.8
+  autoConfigureDepthOfField: 1
+  gaussianBlurStart: 0.1
+  gaussianBlurEnd: 0.8
+  gaussianBlurMaxRadius: 1
+  healthyDistanceBlurStart: 5
+  healthyDistanceBlurEnd: 16
+  infectedDistanceBlurStart: 2.5
+  infectedDistanceBlurEnd: 8
+  healthyDistanceBlurRadius: 1.05
+  infectedDistanceBlurRadius: 1.5
+  healthyDistanceBlurWeight: 0.88
+  infectedDistanceBlurWeight: 0.96
+  healthyFogColor: {r: 0.115, g: 0.13, b: 0.16, a: 1}
+  infectedFogColor: {r: 0.105, g: 0.12, b: 0.148, a: 1}
+  healthyFogStartDistance: 8
+  healthyFogEndDistance: 32
+  infectedFogStartDistance: 7
+  infectedFogEndDistance: 28
+  distanceFogSmoothSpeed: 3
   baseVignetteIntensity: 0.12
+  minimumHealthyVignetteIntensity: 0.26
   maxInfectedVignetteIntensity: 0.36
   vignetteBreathingAmount: 0.022
+  infectedVignetteVariation: 0.04
   vignetteEventBoost: 0.065
   vignetteSmoothSpeed: 3
 --- !u!1 &1801497544
@@ -22313,6 +22360,41 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 6751808868618194159, guid: d229803484e184bdca745c1f24a6a4e9, type: 3}
   m_PrefabInstance: {fileID: 1808781321}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &1813933078
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1813933079}
+  m_Layer: 0
+  m_Name: Player
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1813933079
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1813933078}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 2103702431}
+  - {fileID: 1230199439}
+  - {fileID: 1795811363}
+  - {fileID: 832575519}
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1820375152
 GameObject:
   m_ObjectHideFlags: 0
@@ -24463,12 +24545,12 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2103702429}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
   m_LocalPosition: {x: 0, y: -0.10000014, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 0}
+  m_Father: {fileID: 1813933079}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &2103702432
 MonoBehaviour:
@@ -24739,11 +24821,8 @@ Transform:
 SceneRoots:
   m_ObjectHideFlags: 0
   m_Roots:
-  - {fileID: 2103702431}
-  - {fileID: 1230199439}
-  - {fileID: 1795811363}
+  - {fileID: 1813933079}
   - {fileID: 410087041}
-  - {fileID: 832575519}
   - {fileID: 1912240026}
   - {fileID: 262463771}
   - {fileID: 117557982}

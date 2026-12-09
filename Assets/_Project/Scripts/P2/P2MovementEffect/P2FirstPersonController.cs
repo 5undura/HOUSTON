@@ -35,6 +35,9 @@ public class P2FirstPersonController : MonoBehaviour
 
     // Status systems (infection, etc.) can alter movement without modifying this script.
     public float StatusSpeedMultiplier { get; set; } = 1f;
+    // A transient reaction is applied AFTER the regular infection movement penalty.
+    public float EpisodeSpeedMultiplier { get; set; } = 1f;
+    public float EpisodeLookSensitivityMultiplier { get; set; } = 1f;
     public float PlanarSpeed { get; private set; }
     public bool IsWalking => PlanarSpeed > 0.12f;
     public bool IsInteracting => isInteracting;
@@ -69,7 +72,17 @@ public class P2FirstPersonController : MonoBehaviour
         bool canMove = !isInteracting && Cursor.lockState == CursorLockMode.Locked;
         Vector2 input = canMove ? ReadMovementInput() : Vector2.zero;
 
-        MovePlayer(input);
+        // Puzzle focus fully freezes player locomotion (including existing inertia).
+        if (isInteracting)
+        {
+            planarVelocity = Vector3.zero;
+            verticalVelocity = 0f;
+            PlanarSpeed = 0f;
+        }
+        else
+        {
+            MovePlayer(input);
+        }
         if (canMove)
             LookAround();
         else
@@ -91,7 +104,9 @@ public class P2FirstPersonController : MonoBehaviour
     private void MovePlayer(Vector2 input)
     {
         Vector3 direction = transform.TransformDirection(new Vector3(input.x, 0f, input.y));
-        float effectiveSpeed = moveSpeed * Mathf.Clamp(StatusSpeedMultiplier, 0.1f, 1.5f);
+        float effectiveSpeed = moveSpeed
+            * Mathf.Clamp(StatusSpeedMultiplier, 0.1f, 1.5f)
+            * Mathf.Clamp(EpisodeSpeedMultiplier, 0.05f, 1f);
         Vector3 desiredVelocity = direction * effectiveSpeed;
         float rate = input.sqrMagnitude > 0f ? acceleration : deceleration;
 
@@ -120,9 +135,11 @@ public class P2FirstPersonController : MonoBehaviour
         Vector2 delta = Mouse.current.delta.ReadValue();
 
         // Mouse input updates the target immediately. The view catches up smoothly.
-        targetYaw += delta.x * mouseSensitivity;
+        float adjustedSensitivity = mouseSensitivity
+            * Mathf.Clamp(EpisodeLookSensitivityMultiplier, 0.1f, 1f);
+        targetYaw += delta.x * adjustedSensitivity;
         targetCameraPitch = Mathf.Clamp(
-            targetCameraPitch - delta.y * mouseSensitivity,
+            targetCameraPitch - delta.y * adjustedSensitivity,
             -maxLookAngle, maxLookAngle);
 
         currentYaw = Mathf.SmoothDampAngle(
@@ -174,6 +191,8 @@ public class P2FirstPersonController : MonoBehaviour
     private void OnDisable()
     {
         StatusSpeedMultiplier = 1f;
+        EpisodeSpeedMultiplier = 1f;
+        EpisodeLookSensitivityMultiplier = 1f;
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
     }
