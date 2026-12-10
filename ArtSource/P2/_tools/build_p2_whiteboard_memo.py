@@ -46,33 +46,32 @@ def pen(x, y, t, c, s=4, slant=0.12, wob=0.8):
 def line(pts, c, w=3):
     d.line(pts, fill=c, width=w)
 
-# ① 현재 연도 (동그라미)
-pen(16, 14, "NOW: 2071", RED, 5)
-d.ellipse([8, 6, 210, 52], outline=RED, width=3)
-# ② 표류 보정
-pen(16, 66, "DRIFT FIX:", BLACK, 4)
-pen(16, 92, "EVERY 10 YRS", BLACK, 4)
-pen(16, 118, "-> EAST +1 COL", BLUE, 4)
-# 열 화살표 그림 A B C
-for i, L in enumerate("ABC"):
-    pen(24 + i * 44, 150, L, BLACK, 5)
-line([(36, 182), (64, 182)], BLUE, 3); line([(58, 176), (66, 182), (58, 188)], BLUE, 3)
-line([(80, 182), (108, 182)], BLUE, 3); line([(102, 176), (110, 182), (102, 188)], BLUE, 3)
-pen(130, 176, "10Y", BLUE, 3)
-# ③ 거주 기준
+# ② 12/8 퍼즐로 꼬기: 정답 대신 간접 힌트만. 각도 ↔ 시계 (SEQ04: 터미널은 각도로만 알려 줌)
+cx0, cy0, R0 = 92, 140, 62
+d.ellipse([cx0 - R0, cy0 - R0, cx0 + R0, cy0 + R0], outline=BLACK, width=3)
+for h in range(12):
+    a = math.radians(h * 30)
+    x1, y1 = cx0 + R0 * math.sin(a), cy0 - R0 * math.cos(a)
+    x2, y2 = cx0 + (R0 - 9) * math.sin(a), cy0 - (R0 - 9) * math.cos(a)
+    line([(x1, y1), (x2, y2)], BLACK, 3 if h % 3 == 0 else 2)
+pen(cx0 - 8, cy0 - R0 - 26, "0", RED, 4)                  # 12시 = 0
+d.arc([cx0 - R0 + 14, cy0 - R0 + 14, cx0 + R0 - 14, cy0 + R0 - 14], -90, -30, fill=BLUE, width=3)   # 시계 방향 화살표
+line([(cx0 + 27, cy0 - 44), (cx0 + 36, cy0 - 40), (cx0 + 30, cy0 - 31)], BLUE, 3)
+pen(cx0 + 22, cy0 - 62, "+30", BLUE, 3)
+pen(16, 222, "1 HR = 30", BLUE, 4)
+d.ellipse([16 + 9 * 16 + 2, 218, 16 + 9 * 16 + 10, 226], outline=BLUE, width=2)   # 도(°) 표시
+# ③ 터미널·배선 메모 (방법만, 답 없음)
 x0 = 262
-pen(x0, 14, "HABITABLE?", BLACK, 5)
+pen(x0, 14, "TERMINAL", BLACK, 5)
 line([(x0, 42), (x0 + 196, 40)], BLACK, 2)
-pen(x0, 54, "G 0.7-1.3", BLACK, 4)
-pen(x0, 80, "T -30 TO +40C", BLACK, 4)
-pen(x0, 106, "P 0.5-2.0 ATM", BLACK, 4)
-pen(x0, 134, "OK: 3=A  2=B", GREEN, 4)
-pen(x0, 160, "    1=C  0=D", GREEN, 4)
-d.rectangle([x0 - 8, 4, W - 8, 188], outline=(150, 152, 150), width=1)
-# ④ 분사 보정
-pen(16, 218, "NO RESUPPLY (C/D)", RED, 4)
-pen(16, 244, "-> BURN +2 SEC", RED, 5)
-line([(14, 274), (300, 272)], RED, 2)
+pen(x0, 54, "ID + NAME", BLACK, 4)
+pen(x0, 80, "NOT ID ONLY !!", RED, 4)
+pen(x0, 116, "WIRING:", BLACK, 4)
+pen(x0, 142, "ASK WHERE EACH", GREEN, 4)
+pen(x0, 166, "WIRE IS NOW", GREEN, 4)
+d.rectangle([x0 - 8, 4, W - 8, 192], outline=(150, 152, 150), width=1)
+# ④ 현재 연도 (예전 ①) — 작게
+pen(16, 252, "NOW 2071", (90, 92, 100), 3)
 # ⑤ 낙서·개인 메모
 pen(330, 214, "MEDS 08:00", BLUE, 3)
 pen(330, 232, "MEDS 20:00", BLUE, 3)
@@ -86,6 +85,7 @@ d.polygon([(cx - 22, cy + 8), (cx + 18, cy), (cx - 22, cy - 8)], outline=BLACK)
 line([(cx - 10, cy - 4), (cx - 18, cy - 18)], BLACK, 2); line([(cx - 10, cy + 4), (cx - 18, cy + 18)], BLACK, 2)
 for k in range(6):
     d.point((cx + 30 + k * 4, cy + rng.randint(-2, 2)), fill=BLACK)
-im.save("T_P2_WhiteboardMemo_01.png")
+import sys as _s; _out = _s.argv[1] if len(_s.argv) > 1 else "."
+im.save(__import__("os").path.join(_out, "T_P2_WhiteboardMemo_01.png"))
 # 미리보기 확대
-im.resize((W * 2, H * 2), Image.NEAREST).save("preview.png")
+im.resize((W * 2, H * 2), Image.NEAREST).save(__import__("os").path.join(_out, "preview.png"))

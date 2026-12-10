@@ -1,0 +1,48 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: eebf1458d883c4f3096317669057f1c9, type: 3}
+  m_Name: HoustonUISkin
+  m_EditorClassIdentifier: Assembly-CSharp::Houston.HoustonUISkin
+  keyArt: {fileID: 2800000, guid: d7f0517f78fe84690a9ef46253130684, type: 3}
+  logo: {fileID: 21300000, guid: 00692a42887574b98be701bc6ef3ac4b, type: 3}
+  cardP1: {fileID: 21300000, guid: 1bca174aff4ff4232ae2d631a16bbcb4, type: 3}
+  cardP1Hover: {fileID: 21300000, guid: 73fbab5bf51f6417dbdf82384ce03344, type: 3}
+  cardP2: {fileID: 21300000, guid: 82df4b3d1aed24fcb84050001e84f93c, type: 3}
+  cardP2Hover: {fileID: 21300000, guid: a3d72116d64854ea08d582c09c4e3d8d, type: 3}
+  buttonFrame: {fileID: 21300000, guid: 30d3ceba4525d48cc8d78b3e2b8d3026, type: 3}
+  buttonFrameHover: {fileID: 21300000, guid: f21a783a0d8284ffe867d87d259a728d, type: 3}
+  panelFrame: {fileID: 21300000, guid: 27a6efa1f38f14086903f7c7b7c5f9b4, type: 3}
+  labels:
+  - key: Continue
+    sprite: {fileID: 21300000, guid: 97f7781a0632b4c679adf449870fe49e, type: 3}
+  - key: ToTitle
+    sprite: {fileID: 21300000, guid: d357412774f314a988e3e8203df51b43, type: 3}
+  - key: Quit
+    sprite: {fileID: 21300000, guid: 425aefc2d0c06476bba406f80a47fb39, type: 3}
+  - key: Volume
+    sprite: {fileID: 21300000, guid: 1fb686ea4a1464ebca13f119fbfaed30, type: 3}
+  - key: Mouse
+    sprite: {fileID: 21300000, guid: 4a8b83630100448b1855068d986f7755, type: 3}
+  - key: Motion
+    sprite: {fileID: 21300000, guid: ac53cbcffdd1e4933961d292b5f4b848, type: 3}
+  - key: Paused
+    sprite: {fileID: 21300000, guid: 029ca5b9491704ef2adedebb03e65123, type: 3}
+  - key: Note
+    sprite: {fileID: 21300000, guid: 5cb5123fbfe4b4ea9a25d0ec323ac3de, type: 3}
+  - key: End_Return
+    sprite: {fileID: 21300000, guid: 3d9a66d642ac447af852c0cb9060d375, type: 3}
+  - key: End_ShipLost
+    sprite: {fileID: 21300000, guid: b27c8f2b651654090bb6c9bcc71cf040, type: 3}
+  - key: End_ControlLost
+    sprite: {fileID: 21300000, guid: 74511ad25eb1540cc943b707550ca197, type: 3}
+  - key: End_SignalLost
+    sprite: {fileID: 21300000, guid: 911681240665e4e07844aa71b57dbe0d, type: 3}

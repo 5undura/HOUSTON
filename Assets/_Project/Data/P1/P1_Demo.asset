@@ -32,7 +32,7 @@ MonoBehaviour:
     approachKms: 12
     shiftUpperBeltRock: 0
     resetBeltOnCollision: 0
-    outageAfterFirstScan: 1
+    outageAfterFirstScan: 0
     driftToD5InsteadOfD4: 0
     usePlanetAForRefuel: 0
     boundaryGravityUsesClassII: 0

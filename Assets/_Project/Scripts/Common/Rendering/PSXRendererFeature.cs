@@ -26,6 +26,7 @@ public class PSXRendererFeature : ScriptableRendererFeature
         if (type != CameraType.Game && !(showInSceneView && type == CameraType.SceneView)) return;
 
         var v = VolumeManager.instance.stack.GetComponent<PSXVolume>();
+        SetVertexGlobals(v, renderingData.cameraData.cameraTargetDescriptor);
         if (v == null || !v.IsActive()) return;
 
         if (shader == null) shader = Shader.Find("HOUSTON/PSX Screen");
@@ -36,6 +37,21 @@ public class PSXRendererFeature : ScriptableRendererFeature
         m_Pass.ConfigureInput(ScriptableRenderPassInput.Depth);
         m_Pass.requiresIntermediateTexture = true;
         renderer.EnqueuePass(m_Pass);
+    }
+
+    static readonly int VertexId = Shader.PropertyToID("_PSX_Vertex");
+
+    // HOUSTON/PSX Lit 재질이 읽는 전역 값: 정점 스냅 격자 + 어파인 세기
+    static void SetVertexGlobals(PSXVolume v, RenderTextureDescriptor td)
+    {
+        if (v == null || !v.IsActive() || !v.vertexJitter.value)
+        {
+            Shader.SetGlobalVector(VertexId, Vector4.zero);
+            return;
+        }
+        float h = v.jitterResolution.value;
+        float w = Mathf.Round(h * td.width / Mathf.Max(1f, td.height));
+        Shader.SetGlobalVector(VertexId, new Vector4(w, h, v.affine.value, 1f));
     }
 
     protected override void Dispose(bool disposing)

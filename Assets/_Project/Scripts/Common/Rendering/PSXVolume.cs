@@ -29,5 +29,13 @@ public sealed class PSXVolume : VolumeComponent
     public MinFloatParameter fogEnd = new MinFloatParameter(11f, 0f);
     public ClampedFloatParameter fogMax = new ClampedFloatParameter(1f, 0f, 1f);
 
+    [Header("정점 떨림 · 텍스처 일그러짐 (HOUSTON/PSX Lit 재질만)")]
+    [Tooltip("정점을 저해상도 격자에 맞춰 움직일 때 모서리가 떨리게")]
+    public BoolParameter vertexJitter = new BoolParameter(true);
+    [Tooltip("정점 격자 세로 칸 수. 낮을수록 많이 떨림 (PS1 240)")]
+    public ClampedIntParameter jitterResolution = new ClampedIntParameter(180, 60, 480);
+    [Tooltip("텍스처 일그러짐(어파인) 세기. 1이면 PS1 그대로, 가까운 큰 면은 많이 휨")]
+    public ClampedFloatParameter affine = new ClampedFloatParameter(0.45f, 0f, 1f);
+
     public bool IsActive() => active && on.value;
 }

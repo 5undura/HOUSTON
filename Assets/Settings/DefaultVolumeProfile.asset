@@ -299,6 +299,49 @@ MonoBehaviour:
   cropToFit:
     m_OverrideState: 1
     m_Value: 1
+--- !u!114 &-3632815843269786778
+MonoBehaviour:
+  m_ObjectHideFlags: 3
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 65fef9bfbc9014d9fbf5ae6dd3a41574, type: 3}
+  m_Name: PSXVolume
+  m_EditorClassIdentifier: Assembly-CSharp::PSXVolume
+  active: 1
+  on:
+    m_OverrideState: 1
+    m_Value: 0
+  pixelate:
+    m_OverrideState: 1
+    m_Value: 1
+  verticalResolution:
+    m_OverrideState: 1
+    m_Value: 240
+  colorBits:
+    m_OverrideState: 1
+    m_Value: 5
+  dither:
+    m_OverrideState: 1
+    m_Value: 1
+  fog:
+    m_OverrideState: 1
+    m_Value: 1
+  fogColor:
+    m_OverrideState: 1
+    m_Value: {r: 0.012, g: 0.01, b: 0.009, a: 1}
+  fogStart:
+    m_OverrideState: 1
+    m_Value: 2.5
+  fogEnd:
+    m_OverrideState: 1
+    m_Value: 11
+  fogMax:
+    m_OverrideState: 1
+    m_Value: 1
 --- !u!114 &-1410297666881709256
 MonoBehaviour:
   m_ObjectHideFlags: 3
@@ -377,6 +420,9 @@ MonoBehaviour:
     m_OverrideState: 1
     m_Value: {r: 1, g: 1, b: 1, a: 1}
   highQualityFiltering:
+    m_OverrideState: 1
+    m_Value: 0
+  filter:
     m_OverrideState: 1
     m_Value: 0
   downscale:
@@ -465,6 +511,7 @@ MonoBehaviour:
   - {fileID: -6288072647309666549}
   - {fileID: 7518938298396184218}
   - {fileID: -1410297666881709256}
+  - {fileID: -3632815843269786778}
 --- !u!114 &853819529557874667
 MonoBehaviour:
   m_ObjectHideFlags: 3

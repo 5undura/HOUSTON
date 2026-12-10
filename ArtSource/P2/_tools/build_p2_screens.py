@@ -214,7 +214,7 @@ def uplink_frame(out):
 
 def vital_frame(out):
     s = C(320, 236, (4, 10, 14))
-    _header(s, "VITAL MONITOR", "CREW 00 / EX-07")
+    _header(s, "VITAL MONITOR", "PILOT  HX-21")
     # 노션 기획: P2 체력은 보이지 않음 → 체력 막대 대신 우주선 시스템 상태 3칸 (SEQ04 POWER LOST 표시용, 글자는 코드)
     s.text(6, 18, "SHIP SYSTEMS", CYAN)
     for k, t in enumerate(("POWER", "NAV", "COMM")):
@@ -372,6 +372,9 @@ def power_model(out):
 
 
 PLANETS = ("KE-442B", "KE-447C", "KE-447D", "KE-451A", "KE-460E")
+SURVEY = (("KE-442B", "0.72G", "-38C", "0.30ATM"),      # 행성 A (SEQ04) → 거주 등급 C
+          ("KE-447C", "2.10G", "12C", "2.40ATM"),       # 행성 B 기본 정답 (SEQ06) → C, 질량 III
+          ("KE-447D", "1.24G", "-12C", "1.10ATM"))      # 행성 B 다른 후보 → A, 질량 II
 
 
 def planet_info(out):
@@ -384,8 +387,13 @@ def planet_info(out):
     s.text(8, 132, "SELECT: PLANET <ID>", DIM)
     s.frame(156, 16, 444, 228, (40, 60, 110)); s.text(160, 20, "DETAIL", WHITE); s.line(158, 27, 442, 27, (40, 60, 110))
     s.frame(162, 34, 230, 102, (60, 90, 150))         # 썸네일 64x64 자리 (안쪽 163..229)
-    for k, t in enumerate(("GRAVITY", "MEAN TEMP", "PRESSURE", "MASS CLASS")):
-        y = 38 + k * 16; s.text(240, y, t, BLUE); s.frame(300, y - 3, 440, y + 9, (30, 44, 80))
+    # 12/1: P1_Demo.asset 시연 측정값(이아연 님 P1 README)과 같은 값. 바뀌면 SURVEY 표만 고치고 다시 뽑기
+    cols = ((240, "ID"), (296, "GRAV"), (334, "TEMP"), (372, "PRES"))
+    for x, t in cols: s.text(x, 37, t, BLUE)
+    s.line(238, 45, 440, 45, (40, 60, 110))
+    for k, row in enumerate(SURVEY):
+        y = 49 + k * 17; s.frame(238, y - 3, 440, y + 9, (30, 44, 80))
+        for (x, _), v in zip(cols, row): s.text(x, y, v, WHITE if x == 240 else GREEN)
     s.text(162, 110, "APPEARANCE", BLUE); s.frame(162, 118, 440, 150, (30, 44, 80))
     s.text(162, 158, "HABITABILITY: SEE WHITEBOARD", AMBER)
     s.frame(162, 168, 440, 224, (30, 44, 80)); s.text(166, 172, "NOTES", DIM)
@@ -466,7 +474,67 @@ def orbit(out):
     s.crt(scan=0.86, vign=0.3); s.save(os.path.join(out, "UI_P2_Screen_Orbit_01.png"))
 
 
-FRAMES = (terminal_bg, uplink_frame, vital_frame, starmap, asteroid_chart, power_model, planet_info, orbit)
+# ── 12/8 노션 "게임엔진 퍼즐 요소 정리" 기준 항로 내비게이션 (SW CRT 448x232). 좌표 체계·값은 노션에 아직 없어 칸만 그림
+def nav_input(out):
+    """SEQ03: 첫 화면은 좌표 입력만 요구. 입력하면 코드가 경로·목적지 좌표 화면으로 바꿈"""
+    s = C(448, 232, (6, 12, 30))
+    rng = np.random.default_rng(9)
+    for _ in range(90): s.px(int(rng.integers(0, 448)), int(rng.integers(0, 232)), (50, 70, 110))
+    _header(s, "NAV ROUTE PLANNER", "B-07")
+    s.frame(64, 50, 384, 186, (60, 90, 150)); s.frame(66, 52, 382, 184, (30, 44, 80))
+    s.text(224 - s.tw("ROUTE OFFLINE", 2) // 2, 64, "ROUTE OFFLINE", AMBER, 2)
+    s.text(224 - s.tw("ENTER PILOT COORDINATES") // 2, 90, "ENTER PILOT COORDINATES", WHITE)
+    s.text(96, 114, "COORD", BLUE); s.frame(132, 108, 352, 126, CYAN)          # 입력칸 (코드가 글자 채움)
+    x = s.text(138, 114, "> ", CYAN); s.rect(x, 113, x + 3, 119, CYAN)
+    s.frame(176, 144, 272, 164, GREEN); s.text(224 - s.tw("ENTER") // 2, 151, "ENTER", GREEN)
+    s.text(8, 220, "AWAITING PILOT POSITION...", DIM)
+    s.crt(scan=0.86, vign=0.3); s.save(os.path.join(out, "UI_P2_Screen_NavInput_01.png"))
+
+
+def nav_alert(out):
+    """SEQ05: 경고 → 클릭하면 충돌 예정 메시지 → 경로 새로고침 버튼"""
+    s = C(448, 232, (20, 6, 6))
+    _header(s, "NAV ROUTE PLANNER", "ALERT")
+    s.rect(0, 12, 448, 40, (120, 20, 16))
+    for x in range(0, 448, 24): s.line(x, 12, x + 12, 40, (170, 40, 30))          # 경고 띠
+    s.text(224 - s.tw("WARNING", 3) // 2, 19, "WARNING", WHITE, 3)
+    cx, cy = 74, 104                                                               # 큰 경고 삼각형
+    for t in range(3): s.line(cx, cy - 34 + t, cx - 38 + t, cy + 30 - t, RED); s.line(cx, cy - 34 + t, cx + 38 - t, cy + 30 - t, RED); s.line(cx - 38, cy + 30 - t, cx + 38, cy + 30 - t, RED)
+    s.rect(cx - 2, cy - 14, cx + 2, cy + 12, RED); s.rect(cx - 2, cy + 17, cx + 2, cy + 22, RED)
+    s.text(136, 64, "COLLISION PREDICTED", RED, 2)
+    s.text(136, 84, "OBSTACLE ON CURRENT ROUTE.", WHITE)
+    s.text(136, 96, "PILOT MUST CHANGE COURSE.", WHITE)
+    s.frame(136, 112, 436, 152, (90, 40, 34)); s.text(140, 116, "DETAIL", DIM)    # 코드가 채울 칸
+    s.frame(150, 168, 300, 198, AMBER); s.frame(152, 170, 298, 196, AMBER)         # 경로 새로고침 버튼
+    s.text(225 - s.tw("REFRESH ROUTE", 2) // 2, 178, "REFRESH ROUTE", AMBER, 2)
+    s.text(8, 220, "CLICK TO RECALCULATE", DIM)
+    s.crt(scan=0.86, vign=0.3); s.save(os.path.join(out, "UI_P2_Screen_NavAlert_01.png"))
+
+
+# ── 12/8 벽 CRT 대기 화면 (플레이 테스트: 예전 가짜 화면 EX-07·O2 LOW가 오답을 유도 → 교체). 코드가 붙기 전 기본 그림
+def terminal_idle(out):
+    s = C(320, 236, (5, 14, 8))
+    _header(s, "ADMIN TERMINAL B-07", "HOUSTON CTRL")
+    s.frame(2, 14, 318, 220, DGREEN)
+    for y in range(18, 218, 8): s.line(4, y, 315, y, (8, 22, 12))
+    lines = (("B-07 ADMIN TERMINAL  READY", GREEN), ("UPLINK: SEARCHING...", DGREEN), ("", None),
+             ("TYPE HELP FOR COMMANDS", WHITE))
+    for k, (t, c) in enumerate(lines):
+        if t: s.text(8, 22 + k * 10, t, c)
+    s.rect(2, 222, 318, 234, (10, 30, 16)); x = s.text(5, 225, "> ", GREEN); s.rect(x, 225, x + 3, 230, GREEN)
+    s.crt(); s.save(os.path.join(out, "UI_P2_Screen_TerminalIdle_01.png"))
+
+
+def vital_idle(out):
+    vital_frame(out)
+    base = np.array(Image.open(os.path.join(out, "UI_P2_Screen_Vital_01.png"))).astype(float)
+    wave = np.array(Image.open(os.path.join(out, "UI_P2_Wave_Normal_01.png"))).astype(float)
+    base[61:61 + 110, 6:6 + 308] = np.maximum(base[61:61 + 110, 6:6 + 308], wave)
+    Image.fromarray(np.clip(base, 0, 255).astype(np.uint8)).save(os.path.join(out, "UI_P2_Screen_VitalIdle_01.png"))
+
+
+FRAMES = (terminal_bg, uplink_frame, vital_frame, starmap, asteroid_chart, power_model, planet_info, orbit, nav_input, nav_alert,
+          terminal_idle, vital_idle)
 
 if __name__ == "__main__":
     out = sys.argv[1] if len(sys.argv) > 1 else "."
