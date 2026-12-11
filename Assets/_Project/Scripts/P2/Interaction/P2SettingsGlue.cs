@@ -27,7 +27,10 @@ namespace Houston.P2
         {
             if (controller) baseSensitivity = controller.mouseSensitivity;
             menu = HoustonPauseMenu.Ensure(gameObject);
-            menu.CanOpen = () => (!interactor || !interactor.IsFocused) && (!flow || (flow.Started && !flow.Ended)) && (!health || !health.Collapsed);
+            // 팀원 상호작용 시스템이 보고 있는 중(ESC = 그쪽 나가기)이거나 다른 UI가 조작을 잠갔으면 일시정지 안 함
+            menu.CanOpen = () => (!interactor || (!interactor.IsFocused && !interactor.TeamSystemBusy)) &&
+                                 (!controller || !controller.IsInteracting) &&
+                                 (!flow || (flow.Started && !flow.Ended)) && (!health || !health.Collapsed);
         }
 
         void OnEnable() { HoustonSettings.Changed += Apply; HoustonPauseMenu.PausedChanged += OnPaused; Apply(); }

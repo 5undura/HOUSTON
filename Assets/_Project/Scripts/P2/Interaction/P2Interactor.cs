@@ -8,6 +8,8 @@ namespace Houston.P2
     /// - P2Focusable: 카메라가 대상 정면으로 부드럽게 이동, ESC로 복귀 (몸은 그대로, 이동·시점은 SetInteractionMode로 잠금)
     /// - P2Usable: 바로 Use()
     /// P2 코드 담당의 상호작용 시스템이 올라오면 이 컴포넌트를 그쪽으로 바꾸고, 대상 컴포넌트(P2Focusable/P2Usable)는 그대로 쓴다.
+    /// 팀원 상호작용 시스템(P2InteractionManager / P2Interactable)과 같은 씬에 있으면 그쪽이 우선:
+    /// P2Interactable·P2MedPodController가 붙은 물건은 고르지 않고, 그쪽이 집중 모드인 동안엔 아무것도 하지 않는다.
     /// </summary>
     [DefaultExecutionOrder(1000)]   // 감염 카메라 효과(P2CameraEffects)가 카메라를 흔든 뒤에 덮어쓴다
     public sealed class P2Interactor : MonoBehaviour
@@ -25,6 +27,16 @@ namespace Houston.P2
         Vector3 savedLocalPos; Quaternion savedLocalRot;
 
         public bool IsFocused => Current != null;
+        P2InteractionManager teamManager; bool teamSearched;
+        /// <summary>팀원 상호작용 시스템이 화면·물건을 보고 있는 중</summary>
+        public bool TeamSystemBusy
+        {
+            get
+            {
+                if (!teamSearched) { teamManager = FindAnyObjectByType<P2InteractionManager>(); teamSearched = true; }
+                return teamManager && teamManager.isActiveAndEnabled && teamManager.IsInFocusMode;
+            }
+        }
         public bool IsWorking => Current is P2ScreenSurface && !exiting;
 
         void Reset()
@@ -40,6 +52,7 @@ namespace Houston.P2
             LateHud();
             if (!playerCamera || Locked) return;
             var kb = Keyboard.current; var mouse = Mouse.current;
+            if (Current == null && TeamSystemBusy) { hoverFocus = null; hoverUse = null; return; }
             if (Current == null)
             {
                 hoverFocus = null; hoverUse = null;
@@ -49,6 +62,9 @@ namespace Houston.P2
                 Collider blocker = null;
                 foreach (var hit in hits)
                 {
+                    // 팀원 시스템 물건(P2Interactable)은 그쪽 매니저가 처리한다
+                    if (hit.collider.GetComponentInParent<P2Interactable>() ||
+                        hit.collider.GetComponentInParent<P2MedPodController>()) break;
                     var redirect = hit.collider.GetComponentInParent<P2FocusRedirect>();
                     var f = redirect ? redirect.target : hit.collider.GetComponentInParent<P2Focusable>();
                     var u = f ? null : hit.collider.GetComponentInParent<P2Usable>();
@@ -61,6 +77,8 @@ namespace Houston.P2
                     if (!blocker) blocker = hit.collider;
                     else break;
                 }
+                // 같은 프레임에 다른 시스템(팀원 매니저·의료 캡슐)이 먼저 조작을 가져갔으면 시작하지 않는다
+                if (controller && controller.IsInteracting) return;
                 bool use = (kb != null && kb.eKey.wasPressedThisFrame) ||
                            (mouse != null && mouse.leftButton.wasPressedThisFrame && Cursor.lockState == CursorLockMode.Locked);
                 if (!use) return;
@@ -117,6 +135,7 @@ namespace Houston.P2
         {
             var hud = P2Hud.Instance; if (!hud) return;
             if (Locked) { hud.SetPrompt(null, null); hud.SetCrosshair(false); hud.SetHint(""); return; }
+            if (Current == null && TeamSystemBusy) { hud.SetPrompt(null, null); hud.SetCrosshair(false); hud.SetHint(""); return; }
             if (Current == null)
             {
                 hud.SetCrosshair(true);

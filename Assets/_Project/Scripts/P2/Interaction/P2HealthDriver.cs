@@ -30,6 +30,7 @@ namespace Houston.P2
         public float collapseAt = 100f;
 
         public bool Resting { get; set; }
+        P2InfectionProgression teamProgression; bool teamSearched;
         public bool Collapsed { get; private set; }
         public event System.Action OnCollapsed;
 
@@ -85,7 +86,11 @@ namespace Houston.P2
         void Update()
         {
             if (!infection || Collapsed) return;
-            float rate = Resting ? restingPerMin
+            // 팀원 감염 진행(P2InfectionProgression)이 켜져 있으면 감염 증가는 그쪽에 맡긴다 (두 번 오르지 않게).
+            // 휴식 회복·약·붉은 화면·쓰러짐은 그대로 여기서
+            if (!teamSearched) { teamProgression = GetComponent<P2InfectionProgression>(); teamSearched = true; }
+            bool teamGrows = teamProgression && teamProgression.isActiveAndEnabled && teamProgression.enableGrowth;
+            float rate = teamGrows ? (Resting ? restingPerMin : 0f) : Resting ? restingPerMin
                        : interactor && interactor.IsWorking ? workingPerMin
                        : controller && controller.IsWalking ? walkingPerMin : idlePerMin;
             // P2InfectionStatus는 아주 작은 변화를 버리므로 모았다가 0.25 단위로 넣는다 (구현설계 3-1)

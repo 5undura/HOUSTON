@@ -18059,7 +18059,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 1549961376}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: d287d27d0b7887d40b679677c31312a5, type: 3}
+  m_Script: {fileID: 11500000, guid: fee8b27b1427da0448c12327d605c94c, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::P2InfectionStatus
   infection: 0
@@ -18072,7 +18072,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 1549961376}
   m_Enabled: 0
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e139dce8dbdea9e4e9d3ce6407a7745c, type: 3}
+  m_Script: {fileID: 11500000, guid: 08039a226e08cee478ec4c590f106e50, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::P2InfectionDebugUI
   infection: {fileID: 1549961377}
@@ -18087,7 +18087,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 1549961376}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: dc6938be51d404549923576b3d207519, type: 3}
+  m_Script: {fileID: 11500000, guid: bd88476a0abc8c946bd0e8c40b566d9a, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::P2CameraEffects
   movement: {fileID: 1549961380}
@@ -18170,7 +18170,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 1549961376}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: a258547f928339d4a8b29a14f4ae06b6, type: 3}
+  m_Script: {fileID: 11500000, guid: f35f5d124d7bddf4da27ede5fca7ed2f, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::P2FirstPersonController
   viewRoot: {fileID: 323699393}
