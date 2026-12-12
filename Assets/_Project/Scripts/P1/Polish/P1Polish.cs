@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using System.Reflection;
 using UnityEngine;
 using UnityEngine.Events;
@@ -29,6 +29,7 @@ namespace Houston.P1
             var controls = Object.FindAnyObjectByType<P1BasicControls>();
             if (!controls) return;
             if (!controls.GetComponent<P1ViewSmoother>()) controls.gameObject.AddComponent<P1ViewSmoother>();
+            P1NotionFlight.Attach(Object.FindAnyObjectByType<P1Mission>());   // 노션: 카메라 화살표 없앰, MOVE 버튼, SCAN 10초 정밀 탐사 (HookAll 전에 버튼 생성)
             var hub = controls.GetComponent<P1PressFeedback>(); if (!hub) hub = controls.gameObject.AddComponent<P1PressFeedback>();
             hub.HookAll();
             var menu = HoustonPauseMenu.Ensure(controls.gameObject);

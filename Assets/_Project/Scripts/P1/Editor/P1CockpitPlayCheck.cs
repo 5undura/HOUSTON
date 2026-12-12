@@ -83,6 +83,7 @@ namespace Houston.P1.EditorTests
             var field=display.pages[2].GetComponentInChildren<TMP_InputField>();
             Check(field.interactable,"input enabled");field.text=text;Press("Key_Enter");
         }
+        static string before(P1MissionState s)=>s.Position;
         static void NextEnding(P1Ending expected)
         {
             Check(mission.State.Ending==expected,expected.ToString());
@@ -123,7 +124,8 @@ namespace Houston.P1.EditorTests
                     var screen=(RawImage)new SerializedObject(original).FindProperty("photoDisplay").objectReferenceValue;
                     CheckWreckButtonReachable();
                     field.text="C-2";input.Submit();Check(!input.HasConfirmedPosition,"photo gate");
-                    Press("Button_Up");Press("Button_Shoot");Check(original.HasTakenPhoto && screen.texture.name=="T_P1_WreckObservation_02","HX-12");
+                    Check(!GameObject.Find("P1_CameraPanel_01/Button_Up"),"notion: camera arrows removed");
+                    Press("Button_Shoot");Check(original.HasTakenPhoto && screen.texture.name=="T_P1_WreckObservation_02","HX-12");
                     Press("Button_Delete");Check(!screen.enabled,"delete");Press("Button_Shoot");
                     field.text="A-2";input.Submit();Check(!input.HasConfirmedPosition,"2051 coordinate rejected");
                     field.text="C-2";input.Submit();Check(input.HasConfirmedPosition,"2071 fix");
@@ -155,18 +157,34 @@ namespace Houston.P1.EditorTests
                             for(int k=0;k<10;k++)Press("SystemKnob");Press("Button_Restart");Check(s.KnobStepOneDone,"knob 300");
                             for(int k=0;k<8;k++)Press("SystemKnob");Press("Button_Restart");Check(!s.Outage,"knob 180");
                         }
-                        View(0);Press(moves<7?"Button_E":"Button_N");Check(s.Moving,"travel");
+                        // 노션 SEQ02: 방향 버튼은 머리만 돌림, MOVE로 전진, 좌표 실시간
+                        View(0);
+                        string dir=moves<7?"Button_E":"Button_N";
+                        P1Direction want=moves<7?P1Direction.East:P1Direction.North;
+                        if(s.Heading!=want){Press(dir);Check(s.Moving && s.Position==before(s),"turn only");return;}
+                        Press("Button_Move");Check(s.Moving,"travel");
                         if(++moves<14)return;break;
                     case 3:
+                        // 노션 SEQ05: 탐사 지점으로 이동 → 사진·SCAN → SCAN 10초 정밀 탐사 → 식별 코드
                         Check(s.Stage==P1Stage.SurveyA && s.Position=="E-4","A orbit");View(1);
-                        Press("Button_Shoot");Check(!s.HasPhoto,"empty view");Press("Button_Right");Press("Button_Shoot");Check(s.HasPhoto,"craters");
-                        Press("Button_Scan");
-                        Enter("C");Check(s.Position=="D-4","drift");View(0);Press("Button_E");Check(!s.Moving,"debris");
-                        Press("Button_N");break;
-                    case 4: Press("Button_E");break;
-                    case 5: Press("Button_E");break;
+                        Press("Button_Shoot");Check(!s.HasPhoto,"no site yet");Press("Button_Scan");Check(!s.Scanned,"scan needs site");
+                        View(0);if(s.Heading!=P1Direction.East){Press("Button_E");return;}
+                        Press("Button_Move");step=30;return;
+                    case 30:
+                        Check(s.Position=="F-4" && s.CurrentSite==1,"site 02");View(1);
+                        Press("Button_Shoot");Check(s.HasPhoto,"site photo");Press("Button_Scan");Check(s.SurveyLog.Contains("0.94 G"),"surface scan");
+                        mission.SetPrecisionHold(4);Check(s.SurveyLog.Contains("PRECISION"),"hold shown");
+                        mission.PrecisionScan();Check(s.PrecisionDone && s.SurveyLog.Contains("ID CODE"),"precision scan");
+                        View(0);Press("Button_N");Check(s.Position=="D-4","drift");
+                        if(s.Heading!=P1Direction.East){Press("Button_E");return;}
+                        Press("Button_Move");Check(!s.Moving,"debris");step=31;return;
+                    case 31:
+                        if(s.Heading!=P1Direction.North){Press("Button_N");return;}
+                        Press("Button_Move");step=4;return;
+                    case 4: if(s.Heading!=P1Direction.East){Press("Button_E");return;} Press("Button_Move");break;
+                    case 5: Press("Button_Move");break;
                     case 6:
-                        Check(s.Stage==P1Stage.SurveyB && s.Position=="F-5","B orbit");View(1);Press("Button_Down");Press("Button_Shoot");
+                        Check(s.Stage==P1Stage.SurveyB && s.Position=="F-5","B orbit");View(1);Press("Button_Shoot");
                         Press("Button_Scan");foreach(var v in new[]{"4473","3200","20","225"})Enter(v);
                         Check(s.Stage==P1Stage.Emergency && s.Total==24,"return burn");Click(2,"READ FAULT");View(3);
                         if(run==1)

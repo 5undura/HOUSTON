@@ -34,6 +34,22 @@ namespace Houston.P1
         }
     }
 
+    // Notion SEQ05 planet A survey site. Values Notion has not decided stay empty ([DATA PENDING]).
+    [System.Serializable]
+    public sealed class P1SurveySite
+    {
+        public string label;
+        public int column, row;      // flight grid cell (E-4 is the arrival orbit)
+        public string sector, gravity, temperature, radiation, surface;
+        public P1SurveySite() { }
+        public P1SurveySite(string label, int column, int row, string sector, string gravity = "", string temperature = "",
+            string radiation = "", string surface = "")
+        {
+            this.label = label; this.column = column; this.row = row; this.sector = sector;
+            this.gravity = gravity; this.temperature = temperature; this.radiation = radiation; this.surface = surface;
+        }
+    }
+
     [Serializable]
     public sealed class P1Scenario
     {
@@ -56,6 +72,19 @@ namespace Houston.P1
         public int initialLife = 8, initialNav = 7, initialComm = 3;
         public float countdownSeconds = 3f, restartWindowSeconds = 2f;
         public bool restrictContactLossToFinalBurn;
+        // Notion SEQ05. Site cells are temporary (Notion: coordinates from P2's route navigation, not decided yet).
+        // Site 02 readings are Notion's example screen (A-02, 0.94 G, 12 C, LOW, UNKNOWN); the rest are pending.
+        public P1SurveySite[] planetASites =
+        {
+            new P1SurveySite("01 CRATERS", 5, 5, "A-01"),
+            new P1SurveySite("02 FLAT PLAIN", 6, 4, "A-02", "0.94 G", "12 C", "LOW", "UNKNOWN"),
+            new P1SurveySite("03 FISSURES", 5, 3, "A-03"),
+        };
+        [UnityEngine.Tooltip("-1 = any site accepted (Notion manual conditions not decided)")]
+        public int precisionSite = -1;
+        public float precisionHoldSeconds = 10f;
+        [UnityEngine.Tooltip("Final survey ID code (same as P2_ScreenData.surveyCode). Empty = [DATA PENDING]")]
+        public string surveyCode = "";
 
         public P1SurveyData PlanetB => visitKe447d ? ke447d : ke447c;
 

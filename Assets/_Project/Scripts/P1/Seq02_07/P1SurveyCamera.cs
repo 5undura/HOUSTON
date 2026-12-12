@@ -1,10 +1,12 @@
-using TMPro;
+﻿using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace Houston.P1
 {
     // Put this between the six existing buttons and their camera. SEQ 01 still takes its own photos.
+    // Notion: no arrow aiming. The photo depends on where the ship is: the wreck at the start position,
+    // the planet A survey site the ship is over (01 craters / 02 flat / 03 fissures), planet B, otherwise empty space.
     [DisallowMultipleComponent]
     public sealed class P1SurveyCamera : MonoBehaviour
     {
@@ -13,7 +15,7 @@ namespace Houston.P1
         [SerializeField] private RawImage photoDisplay;
         [SerializeField] private TMP_Text directionText;
         [SerializeField] private TMP_Text feedbackText;
-        [Tooltip("Optional artwork in Up, Right, Down, Left order. A landmark is on the right.")]
+        [Tooltip("Optional artwork per planet A survey site (01 craters, 02 flat, 03 fissures).")]
         [SerializeField] private Texture2D[] planetA = new Texture2D[4];
         [Tooltip("Optional artwork in Up, Right, Down, Left order. B landmark is below.")]
         [SerializeField] private Texture2D[] planetB = new Texture2D[4];
@@ -23,7 +25,7 @@ namespace Houston.P1
         private int aim;
         private int savedAim = -1;
         private Texture2D generated;
-        private bool AtSurveyCamera => site == P1Stage.SurveyA || site == P1Stage.SurveyB;
+        private bool AtSurveyCamera => mission != null && mission.State != null && mission.State.Stage != P1Stage.Location;
 
         private void OnEnable()
         {
@@ -38,13 +40,16 @@ namespace Houston.P1
 
         private void OnDestroy() => ReleaseGenerated();
 
+        private int surveySite = -1;
         private void ObserveOrbit()
         {
             var state = mission != null ? mission.State : null;
-            if (state == null || !state.InSurvey || state.Stage == site) return;
-            site = state.Stage;
-            aim = 0;
-            DeletePhoto();
+            if (state == null) return;
+            if (state.InSurvey && state.Stage != site) { site = state.Stage; aim = 0; surveySite = state.CurrentSite; DeletePhoto(); return; }
+            // a new survey site on planet A clears the last site's photo
+            if (state.Stage == P1Stage.SurveyA && !state.Moving && state.CurrentSite != surveySite)
+            { surveySite = state.CurrentSite; DeletePhoto(); }
+            if (!state.InSurvey && state.Stage != P1Stage.Location) site = state.Stage;
         }
 
         public void AimUp() => Point(0);
@@ -77,20 +82,37 @@ namespace Houston.P1
                 if (originalCamera != null) originalCamera.CapturePhoto();
                 return;
             }
-            if (mission.State.Stage != site) { Show("LAST SITE ARCHIVE - OUT OF RANGE"); return; }
-            if (mission.State.PowerLost) { Show("POWER LOST - SERVICE SYSTEM PC"); return; }
+            var state = mission.State;
+            if (state.PowerLost) { Show("POWER LOST - SERVICE SYSTEM PC"); return; }
             if (photoDisplay == null) { Show("PHOTO DISPLAY OFFLINE"); return; }
-            bool atA = site == P1Stage.SurveyA;
-            bool landmark = aim == (atA ? 1 : 2);
-            var bank = atA ? planetA : planetB;
-            var texture = bank != null && aim < bank.Length ? bank[aim] : null;
+            if (state.Moving) { Show("HOLD STILL TO CAPTURE"); return; }
             ReleaseGenerated();
-            if (texture == null) texture = generated = SensorFrame(atA, aim, landmark);
-            savedAim = aim;
+            Texture2D texture;
+            string note;
+            bool record = false;
+            if (state.Stage == P1Stage.SurveyA && state.CurrentSite >= 0)
+            {
+                int i = state.CurrentSite;
+                texture = planetA != null && i < planetA.Length ? planetA[i] : null;
+                if (texture == null) texture = generated = SiteFrame(i);
+                var info = state.Site(i);
+                note = "SITE " + (info != null ? info.label : (i + 1).ToString("00")) + " - DESCRIBE TO CONTROL";
+                record = true;
+            }
+            else if (state.Stage == P1Stage.SurveyA)
+            { texture = generated = SensorFrame(true, 0, false); note = "PLANET A - FLY TO A SURVEY SITE"; }
+            else if (state.Stage == P1Stage.SurveyB)
+            {
+                texture = planetB != null && planetB.Length > 2 ? planetB[2] : null;
+                if (texture == null) texture = generated = SensorFrame(false, 2, true);
+                note = "LANDMARK RECORDED - DESCRIBE TO CONTROL"; record = true;
+            }
+            else { texture = generated = EmptySpace(); note = "NOTHING IN VIEW"; }
+            savedAim = 0;
             photoDisplay.texture = texture;
             photoDisplay.enabled = true;
-            if (landmark) mission.RecordSitePhoto();
-            Show(landmark ? "LANDMARK RECORDED - DESCRIBE TO CONTROL" : "NO LANDMARK - SWEEP OTHER VIEWS");
+            if (record) mission.RecordSitePhoto();
+            Show(note);
         }
 
         public void DeletePhoto()
@@ -114,7 +136,7 @@ namespace Houston.P1
         private void Show(string message)
         {
             if (directionText != null)
-                directionText.text = $"AIM: {Labels[aim]}\nPHOTO: {(savedAim < 0 ? "--" : Labels[savedAim])}";
+                directionText.text = mission != null && mission.State != null ? "POS " + mission.State.Coordinates + "\nPHOTO: " + (savedAim < 0 ? "--" : "SAVED") : "";
             if (feedbackText != null) feedbackText.text = message;
         }
 
@@ -122,6 +144,65 @@ namespace Houston.P1
         {
             if (generated != null) Destroy(generated);
             generated = null;
+        }
+
+        // Empty space: stars and sensor noise (Notion: "필요하지 않은 위치에서 사진 찍으면 그냥 빈 우주")
+        private static Texture2D EmptySpace()
+        {
+            const int w = 192, h = 108;
+            var px = new Color32[w * h];
+            var r = new System.Random(Time.frameCount);
+            for (int i = 0; i < px.Length; i++)
+            {
+                double g = r.NextDouble();
+                byte v = g > .995 ? (byte)(150 + r.Next(90)) : (byte)(6 + r.Next(10));
+                px[i] = new Color32(v, v, (byte)Mathf.Min(255, v + 8), 255);
+            }
+            return Frame(w, h, px);
+        }
+
+        // Planet A surface from orbit, one per survey site: 01 craters, 02 flat plain, 03 fissures. Low-res, noisy.
+        private static Texture2D SiteFrame(int site)
+        {
+            const int w = 192, h = 108;
+            var px = new Color32[w * h];
+            var r = new System.Random(400 + site);
+            var craters = new System.Collections.Generic.List<Vector3>();
+            if (site == 0) for (int k = 0; k < 26; k++) craters.Add(new Vector3(r.Next(w), r.Next(h), 3 + r.Next(13)));
+            if (site == 1) for (int k = 0; k < 3; k++) craters.Add(new Vector3(r.Next(w), r.Next(h), 2 + r.Next(3)));
+            var cracks = new System.Collections.Generic.List<Vector4>();
+            if (site == 2) for (int k = 0; k < 9; k++) cracks.Add(new Vector4(r.Next(w), r.Next(h), (float)(r.NextDouble() * Mathf.PI), 30 + r.Next(70)));
+            for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                float n = (float)r.NextDouble();
+                float tone = .55f + .12f * Mathf.Sin(x * .05f + y * .03f) + .1f * Mathf.Sin(x * .013f - y * .07f) + n * .12f;
+                if (site == 1) tone = .62f + .05f * Mathf.Sin(x * .02f) + n * .08f;
+                foreach (var c in craters)
+                {
+                    float d = new Vector2(x - c.x, y - c.y).magnitude;
+                    if (d < c.z) tone *= .55f + .3f * (d / c.z) + ((x - c.x) > 0 ? .15f : 0f);
+                    else if (d < c.z + 1.6f) tone *= 1.25f;
+                }
+                foreach (var c in cracks)
+                {
+                    Vector2 dir = new Vector2(Mathf.Cos(c.z), Mathf.Sin(c.z));
+                    Vector2 p = new Vector2(x - c.x, y - c.y);
+                    float along = Vector2.Dot(p, dir), side = Mathf.Abs(p.x * dir.y - p.y * dir.x + 2.5f * Mathf.Sin(along * .2f));
+                    if (Mathf.Abs(along) < c.w * .5f && side < 1.1f) tone *= .3f;
+                }
+                if ((y & 1) == 0) tone *= .88f;   // scan lines
+                tone = Mathf.Floor(Mathf.Clamp01(tone) * 14f) / 14f;
+                px[y * w + x] = (Color32)new Color(.86f * tone, .58f * tone, .42f * tone, 1f);
+            }
+            return Frame(w, h, px);
+        }
+
+        private static Texture2D Frame(int w, int h, Color32[] px)
+        {
+            var t = new Texture2D(w, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
+            t.SetPixels32(px); t.Apply(false, true);
+            return t;
         }
 
         // Low-resolution sensor frames for a blockout without planet art.

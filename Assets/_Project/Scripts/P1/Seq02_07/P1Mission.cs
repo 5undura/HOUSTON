@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Events;
@@ -70,11 +70,16 @@ namespace Houston.P1
             else if (State.Tick(Time.unscaledDeltaTime)) Refresh();
         }
 
-        public void MoveNorth() => Move(P1Direction.North);
-        public void MoveEast() => Move(P1Direction.East);
-        public void MoveSouth() => Move(P1Direction.South);
-        public void MoveWest() => Move(P1Direction.West);
-        private void Move(P1Direction direction) => Run(() => State.Move(direction));
+        // Notion SEQ02: the four arrow buttons turn the nose, MOVE flies forward.
+        public void MoveNorth() => Turn(P1Direction.North);
+        public void MoveEast() => Turn(P1Direction.East);
+        public void MoveSouth() => Turn(P1Direction.South);
+        public void MoveWest() => Turn(P1Direction.West);
+        private void Turn(P1Direction direction) => Run(() => State.Turn(direction));
+        public void Thrust() => Run(State.Thrust);
+        // Notion SEQ05: hold SCAN 10 s (P1NotionFlight measures the hold).
+        public void SetPrecisionHold(float seconds) { State.SetPrecisionHold(seconds); Refresh(); }
+        public void PrecisionScan() => Run(State.PrecisionScan);
 
         public void ReadError()
         {
@@ -170,7 +175,7 @@ namespace Houston.P1
         {
             // SEQ 01 owns the original coordinate display until confirmation.
             if (State.Stage != P1Stage.Location)
-                Label(positionText, $"CURRENT SECTOR: {State.Position}");
+                Label(positionText, $"CURRENT SECTOR: {State.Position}\n{State.Coordinates}");
             Label(flightText, $"{State.FlightStatus}\nRADAR: {State.Radar()}");
             if (flightLamp != null)
             {
