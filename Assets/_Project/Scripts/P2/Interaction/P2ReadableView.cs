@@ -22,6 +22,46 @@ namespace Houston.P2
 
         void Awake() { rend = GetComponentInChildren<Renderer>(); }
 
+        // 2026-12-12 플레이 테스트: 매뉴얼·의료 기록·도면 작은 글씨가 PSX 화면(세로 240줄)에서 뭉개져 못 읽음
+        // → 종이를 크게 보는 동안만 PSX 해상도를 올리고 디더를 줄인다 (나가면 원래대로)
+        protected override void OnFocusChanged(bool focused) => ReadFocus.Set(focused);
+
+        static class ReadFocus
+        {
+            static UnityEngine.Rendering.Volume vol;
+            static UnityEngine.Rendering.VolumeProfile profile;
+            static float target, weight;
+            static bool hooked;
+
+            public static void Set(bool on)
+            {
+                if (!vol)
+                {
+                    var go = new GameObject("P2_ReadFocusVolume");
+                    vol = go.AddComponent<UnityEngine.Rendering.Volume>();
+                    vol.isGlobal = true; vol.priority = 1000f; vol.weight = 0f;
+                    profile = ScriptableObject.CreateInstance<UnityEngine.Rendering.VolumeProfile>();
+                    var psx = profile.Add<PSXVolume>(true);
+                    psx.on.overrideState = false; psx.pixelate.overrideState = false;   // 켜고 끄는 건 원래 볼륨 그대로
+                    psx.verticalResolution.value = 600; psx.dither.value = 0.15f;
+                    psx.colorBits.value = 7; psx.affine.value = 0f;
+                    psx.fog.overrideState = false; psx.fogColor.overrideState = false; psx.fogStart.overrideState = false;
+                    psx.fogEnd.overrideState = false; psx.fogMax.overrideState = false;
+                    psx.vertexJitter.overrideState = false; psx.jitterResolution.overrideState = false;
+                    vol.sharedProfile = profile;
+                }
+                target = on ? 1f : 0f;
+                if (!hooked) { hooked = true; UnityEngine.Application.onBeforeRender += Tick; }
+            }
+
+            static void Tick()
+            {
+                if (!vol) { UnityEngine.Application.onBeforeRender -= Tick; hooked = false; return; }
+                weight = Mathf.MoveTowards(weight, target, Time.unscaledDeltaTime * 3f);
+                vol.weight = weight;
+            }
+        }
+
         public override void GetFocusPose(out Vector3 position, out Quaternion rotation)
         {
             if (!rend) rend = GetComponentInChildren<Renderer>();

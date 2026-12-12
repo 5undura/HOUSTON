@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using UnityEngine.UI;
 
 namespace Houston.P2
@@ -19,16 +19,16 @@ namespace Houston.P2
         {
             if (frame) AddBackground(frame);
             key = AddText("", 6, 26, 72, 48, 9, Green, TextAnchor.MiddleCenter);
-            seq = AddText("--", 87, 26, 40, 48, 12, Green, TextAnchor.MiddleCenter);
+            seq = AddText("07", 87, 26, 40, 48, 12, Green, TextAnchor.MiddleCenter);   // 마지막 동기화 단계 (플레이 테스트: "--"라 언제 쓰는지 몰랐음)
             objective = AddText("", 137, 26, 98, 48, 7, Green);
         }
 
         void Update()
         {
             bool open = P2Uplink.IsOpen;
-            key.text = open ? "OPEN\n" + Mathf.CeilToInt(P2Uplink.Remaining).ToString("00") : "CLOSED";
+            key.text = open ? "OPEN\n" + Mathf.CeilToInt(P2Uplink.Remaining).ToString("00") + "s" : "CLOSED";   // 남은 초 (키 번호로 오해했음)
             key.color = open ? Amber : Green;
-            objective.text = open ? "UPLINK OPEN.\nSYNC WITH PILOT NOW." : "PULL LEVER TO\nOPEN UPLINK.";
+            objective.text = open ? "UPLINK OPEN.\nSYNC WITH PILOT NOW." : "FINAL SYNC ONLY.\nPULL ON PILOT'S\nCOUNT.";
         }
     }
 }
