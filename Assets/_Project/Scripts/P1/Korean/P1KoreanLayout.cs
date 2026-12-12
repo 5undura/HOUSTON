@@ -1,0 +1,258 @@
+using System;
+using System.Collections.Generic;
+using System.Text;
+using System.Text.RegularExpressions;
+using TMPro;
+using UnityEngine;
+
+namespace Houston.P1
+{
+    /// <summary>
+    /// 실제 모니터(P1WorldScreens가 만든 화면)에 들어갈 한글을 몇 줄로 나눌지 정한다.
+    /// PSX 화면은 세로 300줄이라 작은 모니터에는 한글이 3줄까지만 읽힌다.
+    /// → 겹치는 문구는 빼고, 남은 줄이 많으면 몇 초마다 쪽을 넘긴다. 입력 줄(>)은 항상 남긴다.
+    /// 숫자·코드·좌표는 하나도 빼지 않는다.
+    /// </summary>
+    static class P1KoreanLayout
+    {
+        const float PageSeconds = 3.5f;
+
+        sealed class Page { public string key = ""; public float start; }
+        static readonly Dictionary<TMP_Text, Page> state = new Dictionary<TMP_Text, Page>();
+        static readonly Regex Tags = new Regex(@"<[^>]+>", RegexOptions.Compiled);
+
+        public static void Clear() => state.Clear();
+
+        /// <summary>모니터 이름. 모니터 글자가 아니면 null.</summary>
+        public static string ScreenOf(TMP_Text t)
+        {
+            if (t.name != "Text" || !t.transform.parent) return null;
+            string p = t.transform.parent.name;
+            return p.StartsWith("WorldScreen_") ? p.Substring("WorldScreen_".Length) : null;
+        }
+
+        static int Rows(string screen) => screen == "Screen_Power" ? 5 : 3;
+        static int Columns(string screen) => screen == "Screen_Power" ? 17 : 14;   // 반각 기준
+
+        /// <summary>화면 크기에 맞는 글자 크기를 한 번 정한다.</summary>
+        public static void Fit(TMP_Text t, string screen)
+        {
+            if (screen == "Screen_Radar") return;   // 둥근 화면은 원래 크기 맞춤 그대로
+            var r = t.rectTransform.rect;
+            float size = Mathf.Min(r.height / (Rows(screen) * 1.2f), r.width / (Columns(screen) * 0.5f));
+            t.textWrappingMode = TextWrappingModes.NoWrap;
+            t.lineSpacing = 0f;
+            t.enableAutoSizing = true;
+            t.fontSizeMax = size;
+            t.fontSizeMin = size * 0.5f;
+            if (screen == "Screen_Error") EnlargeLossButton(t);
+        }
+
+        // PC 화면 구석의 통신 두절 버튼: 글자가 너무 작고 아래가 테두리에 가려서 키우고 위로 올린다
+        static void EnlargeLossButton(TMP_Text t)
+        {
+            var b = t.transform.parent.Find("Btn_SIGNAL LOST?") as RectTransform;
+            if (!b) return;
+            var canvas = ((RectTransform)t.transform.parent).rect;
+            b.sizeDelta = new Vector2(canvas.width * 0.27f, canvas.height * 0.25f);
+            b.anchoredPosition = new Vector2(canvas.width * 0.335f, -canvas.height * 0.31f);
+            var label = b.GetComponentInChildren<TMP_Text>(true);
+            if (!label) return;
+            label.rectTransform.sizeDelta = b.sizeDelta * 0.92f;
+            label.enableAutoSizing = true;
+            label.fontSizeMax = b.sizeDelta.y * 0.85f;
+        }
+
+        public static string Build(TMP_Text t, string screen, string english, Func<string, string> tr)
+        {
+            if (screen == "Screen_Radar") return tr(english);
+
+            var src = Tags.Replace(english, "").Split('\n');
+            var lines = new List<string>();
+            string pinned = null;
+            switch (screen)
+            {
+                case "Screen_ScanData": Scan(src, lines, tr); break;
+                case "Screen_Error": pinned = Pc(src, lines, tr); break;
+                case "Screen_Power": Repair(src, lines, tr); break;
+                default: return tr(english);
+            }
+
+            int cols = Columns(screen), rows = Rows(screen) - (pinned != null ? 1 : 0);
+            var wrapped = new List<string>();
+            var one = new List<string>();
+            foreach (var l in lines)
+            {
+                one.Clear(); Wrap(l, cols, one);
+                // 한 문구가 두 쪽으로 갈라지지 않게 다음 쪽으로 넘긴다
+                int used = wrapped.Count % rows;
+                if (used > 0 && one.Count <= rows && used + one.Count > rows) while (wrapped.Count % rows != 0) wrapped.Add("");
+                wrapped.AddRange(one);
+            }
+
+            string key = string.Join("\n", wrapped);
+            if (!state.TryGetValue(t, out var page)) state[t] = page = new Page();
+            if (page.key != key) { page.key = key; page.start = Time.unscaledTime; }   // 내용이 바뀌면 첫 쪽부터
+
+            int pages = Mathf.Max(1, (wrapped.Count + rows - 1) / rows);
+            int now = pages == 1 ? 0 : (int)((Time.unscaledTime - page.start) / PageSeconds) % pages;
+            var sb = new StringBuilder();
+            for (int i = now * rows; i < Mathf.Min(wrapped.Count, (now + 1) * rows); i++)
+            {
+                if (sb.Length > 0) sb.Append('\n');
+                sb.Append(wrapped[i]);
+            }
+            if (pinned != null) sb.Append('\n').Append(pinned);
+            return sb.ToString();
+        }
+
+        // ---------- 화면별 줄 구성 ----------
+
+        static void Scan(string[] src, List<string> o, Func<string, string> tr)
+        {
+            // src[0] = SURVEY LOG
+            string first = src.Length > 1 ? src[1] : "";
+            if (first == "PLANET SURFACE SCAN" && src.Length > 3)
+            {
+                for (int i = 2; i < src.Length; i++) if (src[i].Length > 0) o.Add(Value(tr(src[i])));
+                return;
+            }
+            if (first == "PRECISION SCAN COMPLETE")
+            {
+                o.Add("정밀 스캔 완료");
+                foreach (var l in src) if (l.StartsWith("ID CODE")) o.Add(Value(tr(l)).Replace("식별 코드", "코드"));
+                o.Add("관제에 전달");
+                return;
+            }
+            if (first.StartsWith("A:"))
+            {
+                bool empty = true;
+                var rows = new List<string>();
+                for (int i = 1; i < src.Length; i++)
+                {
+                    var parts = src[i].Split(new[] { " / " }, StringSplitOptions.None);
+                    if (!src[i].EndsWith("--")) empty = false;
+                    if (parts.Length == 4)   // B: 2.10 g / 12 C / 2.40 atm / 12 km/s
+                    {
+                        rows.Add("B 중력 " + parts[0].Substring(2).Trim());
+                        rows.Add("B 온도 " + parts[1]);
+                        rows.Add("B 기압 " + parts[2]);
+                        rows.Add("B 속도 " + parts[3]);
+                    }
+                    else rows.Add(tr(src[i]).Replace("[데이터 대기]", "대기"));
+                }
+                if (empty) o.Add(tr(src[0]));
+                o.AddRange(rows);
+                return;
+            }
+            for (int i = 1; i < src.Length; i++) if (src[i].Length > 0) o.Add(first == "PRECISION SCAN" && src[i] == "HOLD SCAN" ? "SCAN 누르기" : tr(src[i]));
+        }
+
+        // "중력 : 0.94 G" → "중력 0.94 G"
+        static string Value(string s) => s.Replace(" : ", " ").Replace("[데이터 대기]", "대기");
+
+        static string Pc(string[] src, List<string> o, Func<string, string> tr)
+        {
+            string input = null;
+            var body = new List<string>();
+            foreach (var l in src)
+            {
+                if (l.StartsWith("> ")) input = l;
+                else if (l.Length > 0) body.Add(l);
+            }
+            if (body.Count == 0) return input;
+            if (body[0] == "SYSTEM STANDBY") { o.Add(tr(body[0])); o.Add("위치 확인 대기"); return input; }
+
+            string last = body[body.Count - 1];
+            if (last.StartsWith("SYNC ") || last == "GO - REBOOT")   // 카운트 중에는 카운트만
+            {
+                o.Add("관제와 카운트");
+                o.Add(last == "GO - REBOOT" ? "GO! 재부팅" : tr(last));
+                return null;
+            }
+
+            if (body[0] == "SX6543")   // 정전: 코드 / 상태 / 노브 각도
+            {
+                string msg = body.Count > 3 ? body[3] : "";
+                bool plain = msg.Length == 0 || msg.StartsWith("MAIN POWER CUTOFF") || msg.StartsWith("KNOB ");
+                o.Add("SX6543");
+                o.Add(plain ? "주전원 차단" : msg.Contains("REJECTED") ? "순서 틀림" : tr(msg));
+                if (body.Count > 2) o.Add(tr(body[2]));
+                return null;
+            }
+
+            if (body[0].StartsWith("FAULT ") && body.Count > 4)   // 비상 귀환: 합계·알림 먼저, 부하 표는 다음 쪽
+            {
+                var total = Regex.Match(body[3], @"^TOTAL (\d+)/20  X(\d+)$");
+                o.Add(total.Success ? $"합 {total.Groups[1].Value}/20 위반{total.Groups[2].Value}" : tr(body[3]));
+                for (int i = body.Count - 1; i > 3; i--) AddMessage(body, i, o, tr);
+                while (o.Count % 3 != 0 && o.Count < 3) o.Add("");
+                o.Add(body[0].Substring(6).Replace(" / ", "/")); o.Add(body[1]); o.Add(body[2]);
+                return input != null && input.TrimEnd('_', ' ') != ">" ? input : null;
+            }
+
+            o.Add(tr(body[0]));
+            for (int i = body.Count - 1; i > 0; i--) AddMessage(body, i, o, tr);   // 방금 나온 알림을 안내보다 먼저
+            return input;
+        }
+
+        static void AddMessage(List<string> body, int i, List<string> o, Func<string, string> tr)
+        {
+            string l = body[i];
+            string s = l.StartsWith("FAULT ") && l.EndsWith(" - REPORT TO CONTROL") ? "관제에 보고" : tr(l);   // 오류 이름은 첫 줄에 있다
+            if (!o.Contains(s)) o.Add(s);
+        }
+
+        static void Repair(string[] src, List<string> o, Func<string, string> tr)
+        {
+            var wires = new List<string>();
+            foreach (var l in src)
+            {
+                if (l.Length == 0) continue;
+                string s = tr(l);
+                if (l.StartsWith(">") || (l.StartsWith(" ") && l.Contains(":")))
+                    wires.Add((s[0] == '>' ? ">" : " ") + s.Substring(1).Trim().Replace(": ", ""));
+                else
+                {
+                    FlushWires(wires, o);
+                    o.Add(s.Replace("R-3 패널  ", "R-3 ").Replace("   ", " ").Replace("슬라이더:", "부하"));
+                }
+            }
+            FlushWires(wires, o);
+        }
+
+        // 전선 두 개를 한 줄에
+        static void FlushWires(List<string> wires, List<string> o)
+        {
+            for (int i = 0; i < wires.Count; i += 2)
+                o.Add(i + 1 < wires.Count ? wires[i] + new string(' ', Mathf.Max(1, 8 - Width(wires[i]))) + wires[i + 1] : wires[i]);
+            wires.Clear();
+        }
+
+        // ---------- 줄바꿈 (고정폭: 한글 2칸, 나머지 1칸) ----------
+
+        static int Width(string s)
+        {
+            int w = 0;
+            foreach (char c in s) w += c >= 0x1100 && c != '·' ? 2 : 1;
+            return w;
+        }
+
+        static void Wrap(string line, int cols, List<string> o)
+        {
+            if (Width(line) <= cols) { o.Add(line); return; }
+            string cur = "";
+            foreach (var chunk in line.Split(new[] { " · " }, StringSplitOptions.None))   // 먼저 " · "에서 나눈다
+            {
+                cur = "";
+                foreach (var word in chunk.Split(' '))
+                {
+                    string next = cur.Length == 0 ? word : cur + " " + word;
+                    if (cur.Length > 0 && Width(next) > cols) { o.Add(cur); cur = word; }
+                    else cur = next;
+                }
+                if (cur.Length > 0) o.Add(cur);
+            }
+        }
+    }
+}
