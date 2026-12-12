@@ -16,7 +16,7 @@ namespace Houston.P1
     public sealed class P1HumanView : MonoBehaviour
     {
         public float turnTime = 0.55f;                     // 시점 전환 시간(초)
-        public float lookYaw = 3.5f, lookPitch = 2.2f;     // 마우스를 화면 끝까지 옮겼을 때 도는 각도
+        public float lookYaw = 3.5f, lookPitch = 1.4f;     // 마우스를 화면 끝까지 옮겼을 때 도는 각도
         [System.NonSerialized] public Vector3 shipTilt;    // 기체가 기울어 생기는 각도 (P1ShipMotion이 매 프레임 넣음)
         public float breath = 1f;                          // 숨 흔들림 세기
 
@@ -97,6 +97,7 @@ namespace Houston.P1
                 }
                 float gap = (top - bottom) * 0.09f;   // 아래 안내 글이 패널을 덮지 않게 비워 둘 만큼
                 bottom -= gap;
+                top += lookPitch;                     // 마우스가 화면 아래에 있어도 윗줄이 잘리지 않게
                 var rotation = yaw * Quaternion.Euler(-(top + bottom) * 0.5f, 0, 0);
                 float need = 0f;
                 foreach (var p in Content[i])

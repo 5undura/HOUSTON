@@ -93,7 +93,6 @@ namespace Houston.P1
                 var g = new GameObject("Glow");
                 g.layer = r.gameObject.layer;
                 g.transform.SetParent(r.transform, false);
-                g.transform.localScale = Vector3.one * 1.004f;   // 원래 면과 겹쳐 지글거리지 않게
                 g.AddComponent<MeshFilter>().sharedMesh = filter.sharedMesh;
                 var o = g.AddComponent<MeshRenderer>();
                 var mats = new Material[r.sharedMaterials.Length];
@@ -148,7 +147,11 @@ namespace Houston.P1
                     if (!g.overlay[i] || !g.source[i]) continue;
                     bool on = a > 0.01f && g.source[i].enabled;
                     if (g.overlay[i].enabled != on) g.overlay[i].enabled = on;
-                    if (on) g.overlay[i].SetPropertyBlock(block);
+                    if (!on) continue;
+                    g.overlay[i].SetPropertyBlock(block);
+                    // 원래 면과 겹쳐 지글거리지 않게 눈 쪽으로 2mm 당긴다
+                    Vector3 at = g.source[i].transform.position;
+                    g.overlay[i].transform.position = at + (cam.transform.position - at).normalized * 0.002f;
                 }
             }
         }
