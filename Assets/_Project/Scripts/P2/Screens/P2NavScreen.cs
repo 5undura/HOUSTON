@@ -6,6 +6,7 @@ namespace Houston.P2
 {
     /// <summary>
     /// 남서쪽 큰 CRT: 항로 내비게이션. 노션 SEQ03(P1 좌표 입력 → 경로·목적지 좌표), SEQ05(충돌 경고 → 경로 새로고침 → 새 좌표).
+    /// SEQ05(행성 A 탐사 결과): 터미널에서 결과를 보면 목적지가 행성 B 좌표로 바뀐다.
     /// 충돌 경고는 TriggerCollisionAlert()로 켠다 (나중에 진행 코드가 부를 자리. 개발 중에는 화면을 보고 F9).
     /// </summary>
     public sealed class P2NavScreen : P2ScreenSurface
@@ -43,8 +44,22 @@ namespace Houston.P2
             SetMode(Mode.Input);
         }
 
-        void OnEnable() { if (Keyboard.current != null) Keyboard.current.onTextInput += OnChar; }
-        void OnDisable() { if (Keyboard.current != null) Keyboard.current.onTextInput -= OnChar; }
+        void OnEnable()
+        {
+            if (Keyboard.current != null) Keyboard.current.onTextInput += OnChar;
+            P2TerminalScreen.SurveyCompleted += OnSurvey;
+        }
+        void OnDisable()
+        {
+            if (Keyboard.current != null) Keyboard.current.onTextInput -= OnChar;
+            P2TerminalScreen.SurveyCompleted -= OnSurvey;
+        }
+
+        void OnSurvey()
+        {
+            Refresh();
+            if (message) message.text = "NEW SURVEY TARGET: PLANET B";
+        }
 
         protected override void OnFocusChanged(bool focused) { focusTime = Time.unscaledTime; Refresh(); }
 
@@ -148,11 +163,13 @@ namespace Houston.P2
                     hint.text = "";
                     break;
                 case Mode.Route:
-                    string dest = data ? data.destinationCoordinate : "";
+                    bool planetB = P2TerminalScreen.SurveyDone;
+                    string dest = data ? (planetB ? data.nextDestinationCoordinate : data.destinationCoordinate) : "";
+                    string destLabel = planetB ? "DESTINATION  PLANET B" : "DESTINATION";
                     routeText.text = revised
                         ? "<color=#FFB84D>REVISED ROUTE</color>\nPILOT  " + pilot + "\nNEW WAYPOINT\n  " + P2ScreenData.OrPending(data ? data.revisedCoordinate : "")
-                          + "\nDESTINATION\n  " + P2ScreenData.OrPending(dest)
-                        : "PILOT  " + pilot + "\nDESTINATION\n  " + P2ScreenData.OrPending(dest) + "\n\n" + (data ? data.routeNote : "");
+                          + "\n" + destLabel + "\n  " + P2ScreenData.OrPending(dest)
+                        : "PILOT  " + pilot + "\n" + destLabel + "\n  " + P2ScreenData.OrPending(dest) + "\n\n" + (data ? data.routeNote : "");
                     hint.text = "";
                     break;
                 case Mode.Alert:

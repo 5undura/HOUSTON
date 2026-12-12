@@ -7,8 +7,9 @@ using UnityEngine.UI;
 namespace Houston.P2
 {
     /// <summary>
-    /// 남쪽 벽 CRT: 관리자 터미널. 노션 SEQ01(탐사선 검색 → 좌표), SEQ04(오류 코드 → 해결 방법).
-    /// 명령: HELP, SEARCH &lt;ID&gt; &lt;NAME&gt;, ERROR &lt;CODE&gt;, CLEAR. 명령어 없이 "HX-12 WREN"이나 "SX6543"만 쳐도 찾는다.
+    /// 남쪽 벽 CRT: 관리자 터미널. 노션 SEQ01(탐사선 검색 → 좌표), SEQ04(오류 코드 → 기체 모델 입력 → 해결 방법),
+    /// SEQ05(행성 A 최종 탐사 식별 코드 → 결과, 내비에 행성 B).
+    /// 명령: HELP, SEARCH &lt;ID&gt; &lt;NAME&gt;, ERROR &lt;CODE&gt;, SURVEY &lt;CODE&gt;, CLEAR. 명령어 없이 "HX-12 WREN"이나 "SX6543"만 쳐도 찾는다.
     /// </summary>
     public sealed class P2TerminalScreen : P2ScreenSurface
     {
@@ -23,6 +24,14 @@ namespace Houston.P2
         float focusTime;
 
         public override bool WantsKeyboard => true;
+
+        /// <summary>SEQ05 탐사 결과를 확인했을 때 (항로 내비가 행성 B 좌표를 띄운다)</summary>
+        public static event Action SurveyCompleted;
+        public static bool SurveyDone { get; private set; }
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() { SurveyDone = false; SurveyCompleted = null; }
+
+        P2ScreenData.Entry awaiting;   // 두 번째 입력(기체 모델)을 기다리는 오류 코드
 
         protected override void BuildContent()
         {
@@ -87,15 +96,19 @@ namespace Houston.P2
                     Print("COMMANDS");
                     Print("  SEARCH <ID> <NAME>   VESSEL RECORD");
                     Print("  ERROR <CODE>         FAULT LOOKUP");
+                    Print("  SURVEY <CODE>        PLANET SURVEY RESULT");
                     Print("  CLEAR                CLEAR SCREEN");
                     return;
                 case "CLEAR": lines.Clear(); return;
                 case "SEARCH": Search(rest); return;
                 case "ERROR": Error(rest); return;
+                case "SURVEY": Survey(rest); return;
             }
+            if (awaiting != null) { FollowUp(cmd); return; }
             // 노션: "터미널에 HX-12 WREN 입력하면 좌표 출력" → 명령어 없이도 받는다
             if (data && P2ScreenData.Find(data.vessels, cmd) != null) { Search(cmd); return; }
             if (data && P2ScreenData.Find(data.errors, cmd) != null) { Error(cmd); return; }
+            if (data && !string.IsNullOrWhiteSpace(data.surveyCode) && P2ScreenData.Normalize(cmd) == P2ScreenData.Normalize(data.surveyCode)) { Survey(cmd); return; }
             if (cmd.StartsWith("HX")) { Search(cmd); return; }        // "HX-12"만 쳐도 이름이 필요하다고 안내
             Print("UNKNOWN COMMAND. TYPE HELP."); lastError = true;
         }
@@ -118,7 +131,29 @@ namespace Houston.P2
         {
             if (q.Length == 0) { Print("USAGE: ERROR <CODE>"); return; }
             var e = data ? P2ScreenData.Find(data.errors, q) : null;
-            Print(e != null ? e.response : "UNKNOWN FAULT CODE: " + q);
+            if (e == null) { Print("UNKNOWN FAULT CODE: " + q); lastError = true; return; }
+            Print(e.response);
+            awaiting = string.IsNullOrWhiteSpace(e.followUpResponse) ? null : e;
+        }
+
+        // 노션 SEQ04: "복구 방법을 원한다면 해당 기체 모델을 입력하시오" → 맞으면 노브 안내
+        void FollowUp(string v)
+        {
+            string want = awaiting.followUpKey;
+            if (!string.IsNullOrWhiteSpace(want) && P2ScreenData.Normalize(v) != P2ScreenData.Normalize(want))
+            { Print("MODEL NOT RECOGNIZED. ENTER VESSEL MODEL."); lastError = true; return; }
+            Print(awaiting.followUpResponse);
+            awaiting = null;
+        }
+
+        void Survey(string q)
+        {
+            if (q.Length == 0) { Print("USAGE: SURVEY <CODE>"); return; }
+            string want = data ? data.surveyCode : "";
+            if (!string.IsNullOrWhiteSpace(want) && P2ScreenData.Normalize(q) != P2ScreenData.Normalize(want))
+            { Print("NO SURVEY DATA: " + q); lastError = true; return; }
+            Print(data ? data.surveyResult : "[DATA PENDING]");
+            if (!SurveyDone) { SurveyDone = true; SurveyCompleted?.Invoke(); }
         }
 
         void Print(string text)

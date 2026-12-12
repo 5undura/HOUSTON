@@ -23,39 +23,67 @@ MonoBehaviour:
       CURRENT POSITION  [DATA PENDING]
 
       > RELAY POSITION TO PILOT'
+    followUpResponse: 
+    followUpKey: 
   - key: HX-01 ARGO
     response: 'RECORD  HX-01 ARGO
 
       LOST 2041   LAST SECTOR D-6
 
       NO TRANSPONDER ECHO'
+    followUpResponse: 
+    followUpKey: 
   - key: HX-03 KESTREL
     response: 'RECORD  HX-03 KESTREL
 
       LOST 2061   LAST SECTOR B-5
 
       NO TRANSPONDER ECHO'
+    followUpResponse: 
+    followUpKey: 
   - key: HX-04 MARLOW
     response: 'RECORD  HX-04 MARLOW
 
       LOST 2051   LAST SECTOR A-2
 
       NO TRANSPONDER ECHO'
+    followUpResponse: 
+    followUpKey: 
   - key: HX-07 TALOS
     response: 'RECORD  HX-07 TALOS
 
       LOST 2051   LAST SECTOR F-3
 
       NO TRANSPONDER ECHO'
+    followUpResponse: 
+    followUpKey: 
   - key: HX-09 ORPHEUS
     response: 'RECORD  HX-09 ORPHEUS
 
       LOST 2061   LAST SECTOR C-7
 
       NO TRANSPONDER ECHO'
+    followUpResponse: 
+    followUpKey: 
   errors:
   - key: SX6543
-    response: "FAULT SX6543   MAIN POWER CUTOFF\nRECOVERY: PILOT SYSTEM PC KNOB\n  STEP 1  SET 300\xB0\n  STEP 2  SET 180\xB0\n(ANGLE FROM TOP, CLOCKWISE)"
+    response: 'FAULT SX6543   MAIN POWER CUTOFF
+
+      COLLISION DETECTED: SELF-DEFENSE MODE
+
+      TO RECOVER, ENTER VESSEL MODEL'
+    followUpResponse: "MODEL ACCEPTED\nRECOVERY: PILOT SYSTEM PC KNOB\n  STEP 1  SET 300\xB0\n  STEP 2  SET 180\xB0\n(ANGLE FROM TOP, CLOCKWISE)"
+    followUpKey: 
+  surveyCode: 
+  surveyResult: 'PLANET A SURVEY RESULT
+
+    SOME CONDITIONS MET
+
+    HABITABILITY: UNSUITABLE
+
+    NEXT TARGET: PLANET B
+
+    > CHECK ROUTE NAVIGATION'
   pilotCoordinate: 
   destinationCoordinate: 
   routeNote: ROUTE LOCKED. RELAY DESTINATION TO PILOT.
@@ -64,3 +92,4 @@ MonoBehaviour:
     TIME TO IMPACT: CRITICAL'
   driftedCoordinate: 
   revisedCoordinate: 
+  nextDestinationCoordinate: 
