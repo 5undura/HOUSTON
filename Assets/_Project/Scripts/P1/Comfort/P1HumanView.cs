@@ -17,6 +17,7 @@ namespace Houston.P1
     {
         public float turnTime = 0.55f;                     // 시점 전환 시간(초)
         public float lookYaw = 3.5f, lookPitch = 2.2f;     // 마우스를 화면 끝까지 옮겼을 때 도는 각도
+        [System.NonSerialized] public Vector3 shipTilt;    // 기체가 기울어 생기는 각도 (P1ShipMotion이 매 프레임 넣음)
         public float breath = 1f;                          // 숨 흔들림 세기
 
         struct Pose { public Vector3 eye; public Quaternion rotation; public float fov; }
@@ -165,6 +166,7 @@ namespace Houston.P1
             applied = clean * Quaternion.Euler(-look.y * lookPitch - inhale * 0.07f * b, 0, 0)
                             * Quaternion.Euler(0, 0, (Mathf.PerlinNoise(t * 0.22f, 7f) - 0.5f) * 0.35f * b);
             applied = Quaternion.Euler(0, look.x * lookYaw + (Mathf.PerlinNoise(3f, t * 0.2f) - 0.5f) * 0.2f * b, 0) * applied;
+            applied *= Quaternion.Euler(shipTilt);
             transform.rotation = applied;
             applied = transform.rotation;
             added = true;
