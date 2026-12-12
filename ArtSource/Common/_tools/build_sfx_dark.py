@@ -181,6 +181,15 @@ def swivel():       # 의자: 녹슨 축 삐걱 (낮게 늘어지는 마찰)
     return verb(biquad(z, "lp", 2200) * .7 + biquad(brown(0.7), "lp", 300) * swell(0.7) * .3, wet=.3, tail=.6)
 
 
+def fluo_tick():    # 형광등 깜빡임: 안정기 '틱' + 짧게 지직거리는 120Hz 윙 (깜빡일 때마다 하나씩)
+    hit = biquad(noise(0.012), "bp", 2600, 1.5) * env(0.012, 0.0003, 0.002)
+    ring = modes(0.08, [1830, 3420], [0.01, 0.006], [1, .5]) * .35
+    t = t_(0.16)
+    buzz = np.sign(np.sin(2 * math.pi * 120 * t)) * (1 + 0.5 * np.sign(np.sin(2 * math.pi * 240 * t))) * env(0.16, 0.002, 0.05)
+    buzz = biquad(biquad(buzz, "hp", 200), "lp", 3000) * .25
+    return verb(mix(hit, ring, buzz), wet=.2, tail=.3)
+
+
 # ---------- 반복음 ----------
 def hum():          # 관제실 배경 (소름 버전): 서로 어긋난 저음이 느리게 맥놀이, 환풍구에서 숨 쉬는 듯한 바람,
                     # 멀리서 철판 긁는 소리, 벽 너머 세 번 두드림, 귀울림 같은 가는 고음. 24초 반복이라 패턴이 잘 안 들킴
@@ -254,3 +263,4 @@ if __name__ == "__main__":
     save("SFX_Focus", focus(), 0.5); save("SFX_Swivel", swivel(), 0.55)
     save("SFX_Hum", hum(), 0.7, loop=True); save("SFX_P1_Alarm_Loop", alarm(), 0.7, loop=True)
     save("SFX_P1_Engine_Loop", engine(), 0.8, loop=True); save("SFX_P1_Announce_Loop", announce(), 0.6, loop=True)
+    save("SFX_FluoTick", fluo_tick(), 0.6)   # 맨 끝: 앞 소리들의 난수 순서를 안 바꾸게

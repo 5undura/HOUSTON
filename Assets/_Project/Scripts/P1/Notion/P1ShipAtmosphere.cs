@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 namespace Houston.P1
 {
@@ -21,6 +21,33 @@ namespace Houston.P1
         float outageT;
         UnityEngine.UI.Image dark;
         float ambient0 = -1f;
+        Color ambientColor0;
+
+        // 2026-12-12 사용자: "P1은 좀 더 어둡고 톤이 빨간색" → 회색 하늘빛 주변광·흰 태양광 대신 어두운 붉은 조명
+        public static Color MoodAmbient = new Color(0.075f, 0.022f, 0.02f);
+        public static Color MoodSun = new Color(1f, 0.32f, 0.26f);
+        public const float MoodSunIntensity = 0.3f;
+
+        void ApplyRedMood()
+        {
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
+            RenderSettings.ambientLight = MoodAmbient;
+            foreach (var l in FindObjectsByType<Light>(FindObjectsInactive.Exclude))
+                if (l.type == LightType.Directional) { l.color = MoodSun; l.intensity = MoodSunIntensity; }
+            // 천장 쪽 붉은 비상 조명 하나 + 발밑에서 올라오는 아주 약한 붉은빛
+            var c = Camera.main;
+            Vector3 p = c ? c.transform.position : new Vector3(0, 1.6f, 0);
+            AddLamp("P1_RedCeilingLamp", p + Vector3.up * 0.9f, new Color(1f, 0.24f, 0.17f), 1.1f, 4.5f, LightShadows.Soft);
+            AddLamp("P1_RedFloorGlow", p + Vector3.down * 1.2f, new Color(0.9f, 0.1f, 0.06f), 0.35f, 2.5f, LightShadows.None);
+        }
+
+        static void AddLamp(string name, Vector3 pos, Color color, float intensity, float range, LightShadows shadows)
+        {
+            if (GameObject.Find(name)) return;
+            var l = new GameObject(name).AddComponent<Light>();
+            l.type = LightType.Point; l.transform.position = pos;
+            l.color = color; l.intensity = intensity; l.range = range; l.shadows = shadows;
+        }
 
         public static void Attach(P1Mission m)
         {
@@ -31,6 +58,7 @@ namespace Houston.P1
         void Start()
         {
             if (!mission) mission = GetComponent<P1Mission>();
+            ApplyRedMood();
             lights = FindObjectsByType<Light>(FindObjectsInactive.Exclude);
             baseIntensity = new float[lights.Length];
             for (int i = 0; i < lights.Length; i++) baseIntensity[i] = lights[i].intensity;
@@ -48,6 +76,7 @@ namespace Houston.P1
             dark = HoustonUI.Fill(cv.transform, new Color(0, 0, 0, 0));
             dark.raycastTarget = false;
             ambient0 = RenderSettings.ambientIntensity;
+            ambientColor0 = RenderSettings.ambientLight;
         }
 
         AudioSource Loop(AudioClip clip, float vol)
@@ -72,6 +101,7 @@ namespace Houston.P1
             if (outage) k = outageT < 0.6f ? (Random.value < 0.5f ? 0.05f : 0.6f) : (Random.value < 0.01f ? 0.35f : 0.06f);
             for (int i = 0; i < lights.Length; i++) if (lights[i]) lights[i].intensity = baseIntensity[i] * k;
             RenderSettings.ambientIntensity = ambient0 * Mathf.Lerp(0.15f, 1f, k);
+            RenderSettings.ambientLight = ambientColor0 * Mathf.Lerp(0.15f, 1f, k);   // Flat 주변광은 색으로 줄여야 함
             if (dark)
             {
                 float a = outage ? Mathf.Lerp(0.45f, 0.15f, k) : 0f;
