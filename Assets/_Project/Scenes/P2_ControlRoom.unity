@@ -10383,7 +10383,7 @@ BoxCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Size: {x: 0.16, y: 0.2, z: 0.0000000020300877}
+  m_Size: {x: 0.5, y: 0.5, z: 0.5}
   m_Center: {x: -0.00000047683716, y: 0, z: 0}
 --- !u!1 &858792424
 GameObject:
@@ -13538,7 +13538,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 2627722987232803699, guid: d4889d67857fe4ce9b6514fa37da03f3, type: 3}
       propertyPath: m_LocalPosition.x
-      value: -1.329548
+      value: -1.529548
       objectReference: {fileID: 0}
     - target: {fileID: 2627722987232803699, guid: d4889d67857fe4ce9b6514fa37da03f3, type: 3}
       propertyPath: m_LocalPosition.y
@@ -19766,7 +19766,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::P2InfectionProgression
   infection: {fileID: 1549961377}
-  secondsFromZeroToFull: 120
+  secondsFromZeroToFull: 1200
   enableGrowth: 1
   eventSpeedMultiplier: 1
   onInfectionReachedMax:
@@ -21666,8 +21666,8 @@ MonoBehaviour:
   healthyPreparationSeconds: 5
   infectedPreparationSeconds: 9
   preparationInfectionExponent: 1.8
-  treatmentSeconds: 8
-  targetInfection: 0
+  treatmentSeconds: 20
+  targetInfection: 25
   autoExitAfterTreatment: 0
   preparationSlider: {fileID: 0}
   treatmentSlider: {fileID: 0}

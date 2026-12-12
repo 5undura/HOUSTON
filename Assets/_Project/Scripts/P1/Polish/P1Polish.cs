@@ -35,6 +35,7 @@ namespace Houston.P1
             var menu = HoustonPauseMenu.Ensure(controls.gameObject);
             menu.showMouseAndMotion = false;
             P1ShipAtmosphere.Attach(Object.FindAnyObjectByType<P1Mission>());
+            P1ScreenFix.Attach(Object.FindAnyObjectByType<P1Mission>());   // 플레이 테스트: NAV 좌표 글자 잘림·사진 찌그러짐·AIM 표시
             P1WorldScreens.Attach(Object.FindAnyObjectByType<P1Mission>());   // 왼쪽 위 보조 패널 대신 실제 모니터에 표시
             P1SmoothParts.Attach();   // 스위치·노브·슬라이더·전선 부드럽게   // 노션 SEQ04·05 정전·비상등·흔들림
             Houston.P2.P2Sfx.Play(Houston.P2.P2Sfx.Kind.Click, 0f);   // 효과음(+배경 웅웅거림) 준비

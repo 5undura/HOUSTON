@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using UnityEngine.UI;
 
 namespace Houston.P2
@@ -88,7 +88,14 @@ namespace Houston.P2
             if (!infection || Collapsed) return;
             // 팀원 감염 진행(P2InfectionProgression)이 켜져 있으면 감염 증가는 그쪽에 맡긴다 (두 번 오르지 않게).
             // 휴식 회복·약·붉은 화면·쓰러짐은 그대로 여기서
-            if (!teamSearched) { teamProgression = GetComponent<P2InfectionProgression>(); teamSearched = true; }
+            if (!teamSearched)
+            {
+                // 2026-12-12 플레이 테스트: 팀원 컴포넌트가 다른 오브젝트에 있어 못 찾음 → 감염이 2배로 오름
+                teamProgression = GetComponent<P2InfectionProgression>();
+                if (!teamProgression && infection) teamProgression = infection.GetComponent<P2InfectionProgression>();
+                if (!teamProgression) teamProgression = FindFirstObjectByType<P2InfectionProgression>();
+                teamSearched = true;
+            }
             bool teamGrows = teamProgression && teamProgression.isActiveAndEnabled && teamProgression.enableGrowth;
             float rate = teamGrows ? (Resting ? restingPerMin : 0f) : Resting ? restingPerMin
                        : interactor && interactor.IsWorking ? workingPerMin

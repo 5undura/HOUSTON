@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using UnityEngine.InputSystem;
 
 namespace Houston.P2
@@ -88,11 +88,15 @@ namespace Houston.P2
             else if (!exiting && kb != null && kb.escapeKey.wasPressedThisFrame) Exit();
         }
 
+        float savedNear = 0.3f;
+
         public void Enter(P2Focusable f)
         {
             if (Current != null || f == null) return;
             Current = f; exiting = false; t = 0f;
             fromPos = playerCamera.transform.position; fromRot = playerCamera.transform.rotation; fromFov = playerCamera.fieldOfView;
+            // 2026-12-12 플레이 테스트: 작은 종이는 카메라 근접 잘림 거리보다 가까워서 안 보였음 (벽·바닥이 비침) → 보는 동안만 줄임
+            savedNear = playerCamera.nearClipPlane; playerCamera.nearClipPlane = Mathf.Min(savedNear, 0.02f);
             savedLocalPos = playerCamera.transform.localPosition; savedLocalRot = playerCamera.transform.localRotation;
             if (controller) controller.SetInteractionMode(true);
             P2Sfx.Play(f is P2ReadableView ? P2Sfx.Kind.Paper : P2Sfx.Kind.Focus, 0.7f);
@@ -126,6 +130,7 @@ namespace Houston.P2
                 playerCamera.transform.localPosition = savedLocalPos;
                 playerCamera.transform.localRotation = savedLocalRot;
                 playerCamera.fieldOfView = fromFov;
+                playerCamera.nearClipPlane = savedNear;
                 Current = null; exiting = false;
                 if (controller && !Locked) controller.SetInteractionMode(false);
             }

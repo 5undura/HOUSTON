@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
@@ -19,6 +19,7 @@ namespace Houston.P2
         public bool showTitle = true;
 
         bool started, ended;
+        P2InfectionProgression progression;
         public bool Started => started;
         public bool Ended => ended;
 
@@ -38,6 +39,9 @@ namespace Houston.P2
             if (controller) controller.SetInteractionMode(true); // 타이틀 동안 이동·시점 잠금, 커서 보임
             if (interactor) interactor.Locked = true;
             if (health) health.enabled = false;
+            // 2026-12-12 플레이 테스트: 팀원 감염 진행이 타이틀 동안에도 올라 시작하자마자 기절 → 타이틀 동안 멈춤
+            progression = health ? health.GetComponent<P2InfectionProgression>() : FindFirstObjectByType<P2InfectionProgression>();
+            if (progression) progression.SetGrowthEnabled(false);
             hud.ShowCard(title, subtitle, "클릭해서 시작");
         }
 
@@ -63,6 +67,7 @@ namespace Houston.P2
             if (controller) controller.SetInteractionMode(false);   // 커서 잠금, 이동 가능
             if (interactor) interactor.Locked = false;
             if (health) health.enabled = true;
+            if (progression) progression.SetGrowthEnabled(true);
             for (float a = 1f; a > 0f; a -= Time.unscaledDeltaTime / 1.6f) { hud.SetCardAlpha(a); yield return null; }
             hud.SetCardAlpha(0f);
             if (interactor) interactor.hintOverride = "WASD  이동      마우스  둘러보기      E  조작      ESC  돌아가기";

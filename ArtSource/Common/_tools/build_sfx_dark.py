@@ -172,13 +172,13 @@ def focus():        # 가까이 보기: 숨 들이쉬는 듯한 낮은 바람
     return verb(z, wet=.25, tail=.4)
 
 
-def swivel():       # 의자: 녹슨 축 삐걱 (낮게 늘어지는 마찰)
-    t = t_(0.7)
-    f = 210 + 60 * np.sin(2 * math.pi * 1.3 * t) + rng.standard_normal(len(t)).cumsum() * 0.05
-    ph = 2 * math.pi * np.cumsum(f) / SR
-    z = (np.sin(ph) + .5 * np.sin(2 * ph) + .3 * np.sin(3.1 * ph)) * swell(0.7)
-    z *= 0.6 + 0.4 * (np.sin(2 * math.pi * 23 * t) > 0)
-    return verb(biquad(z, "lp", 2200) * .7 + biquad(brown(0.7), "lp", 300) * swell(0.7) * .3, wet=.3, tail=.6)
+def swivel():       # 시점 바꿀 때(P1 자리 이동): 2026-12-12 사용자 "오오~ 거슬린다" → 음높이가 오르내리던 삐걱 소리를 빼고
+                    # 음높이 없는 짧은 의자 마찰 + 낮은 '툭' 하나로
+    L = 0.45
+    rub = biquad(biquad(noise(L), "bp", 700, 0.7), "lp", 1800) * swell(L) * 0.35
+    thud = modes(0.3, [62, 131], [0.08, 0.04], [1, .4]) * 0.5
+    z = mix(rub, thud)
+    return verb(z, wet=.2, tail=.3)
 
 
 def fluo_tick():    # 형광등 깜빡임: 안정기 '틱' + 짧게 지직거리는 120Hz 윙 (깜빡일 때마다 하나씩)
@@ -200,18 +200,12 @@ def hum():          # 관제실 배경 (소름 버전): 서로 어긋난 저음�
         [(50, .14), (100, .22), (150, .14), (55, .18), (58.3, .16), (110, .14), (116.5, .12), (164.8, .06), (174.6, .05)]))
     z *= 0.75 + 0.25 * np.sin(2 * math.pi * 0.07 * t)
     z += biquad(biquad(brown(sec), "hp", 50), "lp", 320) * 0.45
-    # 2) 환풍구 숨소리: 들이쉼·내쉼처럼 느린 바람 덩어리, 불규칙한 간격
-    for start, L in [(1.5, 3.0), (7.8, 2.4), (11.0, 3.4), (17.5, 2.8)]:
-        g = t_(L); breath = biquad(biquad(noise(L), "bp", 420, 0.9), "lp", 900) * np.sin(np.pi * g / L) ** 3
-        breath *= 0.7 + 0.3 * np.sin(2 * math.pi * 3.1 * g)
-        s0 = int(SR * start); z[s0:s0 + len(breath)] += verb(breath, IR_BIG, wet=.5)[:len(breath)] * 0.55
-    # 3) 멀리서 철판 긁힘: 음높이가 미끄러지는 금속 마찰
-    for start, L, f0, f1 in [(5.0, 2.2, 340, 250), (19.5, 1.8, 290, 410)]:
-        g = t_(L); fm = np.linspace(f0, f1, len(g)) * (1 + 0.02 * np.sin(2 * math.pi * 7 * g))
-        ph = 2 * math.pi * np.cumsum(fm) / SR
-        scrape = (np.sin(ph) + .6 * np.sin(2.01 * ph) + .3 * np.sin(3.7 * ph)) * np.sin(np.pi * g / L) ** 2
-        scrape = biquad(scrape * (0.5 + 0.5 * (rng.random(len(g)) > .3)), "lp", 1500)
-        s0 = int(SR * start); z[s0:s0 + len(scrape)] += verb(scrape, IR_BIG, wet=.85)[:len(scrape)] * 0.3
+    # 2) 환풍구 바람: 2026-12-12 사용자 "가끔 나오는 오오~ 소리 거슬린다" → 목소리처럼 들리던
+    #    좁은 대역 숨소리(420Hz)와 음높이가 미끄러지는 철판 긁힘을 빼고, 음높이 없는 넓은 바람 소리로
+    for start, L in [(3.0, 4.0), (13.5, 5.0)]:
+        g = t_(L); air = biquad(biquad(noise(L), "hp", 900), "lp", 4000) * np.sin(np.pi * g / L) ** 2
+        s0 = int(SR * start); z[s0:s0 + len(air)] += air * 0.12
+    # 3) (뺌)
     # 4) 벽 너머 둔하게 세 번 두드림 (한 번만)
     for k, dt in enumerate([0, .55, 1.05]):
         knock = modes(0.5, [70, 143, 260], [0.12, 0.07, 0.04], [1, .5, .25])

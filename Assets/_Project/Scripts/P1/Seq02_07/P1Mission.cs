@@ -175,7 +175,7 @@ namespace Houston.P1
         {
             // SEQ 01 owns the original coordinate display until confirmation.
             if (State.Stage != P1Stage.Location)
-                Label(positionText, $"CURRENT SECTOR: {State.Position}\n{State.Coordinates}");
+                Label(positionText, $"SECTOR {State.Position}\n{State.Coordinates}");
             Label(flightText, $"{State.FlightStatus}\nRADAR: {State.Radar()}");
             if (flightLamp != null)
             {

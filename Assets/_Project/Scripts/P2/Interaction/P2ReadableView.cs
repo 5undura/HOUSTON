@@ -29,10 +29,42 @@ namespace Houston.P2
             Vector3 normal, up;
             if (facing == Facing.Paper) { normal = transform.up; up = -transform.forward; }
             else { normal = transform.forward; up = Vector3.up; }
+            // 2026-12-12 플레이 테스트: 메모·사진·명찰처럼 다른 방향으로 만든 종이는 벽·천장을 비췄음
+            // → 메시에서 가장 얇은 축을 면 방향으로 쓰고, 보는 사람 쪽 면을 고른다
+            if (TryMeshNormal(out var meshNormal))
+            {
+                normal = meshNormal;
+                var cam = Camera.main;
+                if (cam && Vector3.Dot(cam.transform.position - b.center, normal) < 0f) normal = -normal;
+                if (Mathf.Abs(Vector3.Dot(normal, Vector3.up)) < 0.7f) up = Vector3.up;          // 벽에 붙은 것
+                else
+                {
+                    // 눕혀 둔 것: 원래 글자 위쪽 방향을 면에 투영, 너무 기울면 보는 사람 방향 기준
+                    var u = Vector3.ProjectOnPlane(up, normal);
+                    if (u.sqrMagnitude < 0.01f && cam) u = Vector3.ProjectOnPlane(cam.transform.forward, normal);
+                    up = u.sqrMagnitude > 0.0001f ? u.normalized : Vector3.forward;
+                }
+            }
             float size = Mathf.Max(b.size.x, b.size.y, b.size.z);
-            float d = distance > 0f ? distance : size * 0.5f / Mathf.Tan(FocusFov * 0.5f * Mathf.Deg2Rad) * 0.95f;
+            float d = distance > 0f ? distance : Mathf.Max(0.16f, size * 0.5f / Mathf.Tan(FocusFov * 0.5f * Mathf.Deg2Rad) * 0.95f);
             position = b.center + centerOffset + normal * d;
             rotation = Quaternion.LookRotation(-normal, up);
+        }
+
+        bool TryMeshNormal(out Vector3 normal)
+        {
+            normal = Vector3.zero;
+            var mf = rend ? rend.GetComponent<MeshFilter>() : null;
+            if (!mf || !mf.sharedMesh) return false;
+            var t = rend.transform;
+            var e = Vector3.Scale(mf.sharedMesh.bounds.size, t.lossyScale);
+            e = new Vector3(Mathf.Abs(e.x), Mathf.Abs(e.y), Mathf.Abs(e.z));
+            int thin = e.x < e.y ? (e.x < e.z ? 0 : 2) : (e.y < e.z ? 1 : 2);
+            float other = Mathf.Min(e[(thin + 1) % 3], e[(thin + 2) % 3]);
+            if (e[thin] > other * 0.25f) return false;   // 얇은 판이 아니면 원래 규칙대로
+            var n = Vector3.zero; n[thin] = 1f;
+            normal = t.TransformDirection(n).normalized;
+            return true;
         }
     }
 }
