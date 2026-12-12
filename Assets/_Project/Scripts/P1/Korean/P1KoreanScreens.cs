@@ -270,7 +270,7 @@ namespace Houston.P1
             { "NAV CONFIG INCOMPLETE", "항법 설정 미완료" },
             { "TAKE AN OBSERVATION PHOTO FIRST", "관측 사진 먼저" },
             { "ENTER A SECTOR CODE", "구역 코드를 입력하세요" },
-            { "SECTOR NOT VERIFIED - CHECK WITH CONTROL", "틀린 구역 · 관제와 재확인" },
+            { "SECTOR NOT VERIFIED - CHECK WITH CONTROL", "틀린 구역 · 관제 확인" },
             { "LOCATION CONFIRMED", "위치 확인 완료" },
             { "TYPE SECTOR ON KEYBOARD + ENTER", "키보드로 구역 입력 후 Enter" },
             { "WAITING FOR POSITION FIX", "위치 확인 대기 중" },
