@@ -21,6 +21,8 @@ namespace Houston.P2
 
         bool started, ended, finalStage;
         [Tooltip("귀환 신호 전송 직후 감염을 최소 이 값까지 올린다 (확정안: 승인 뒤 증상 악화 → 캡슐로)")] public float finalInfection = 75f;
+        [Tooltip("귀환 신호 뒤에는 이 값 위로 오르지 않는다 (확정안: ENDING 03은 승인 전에만 → 승인 뒤엔 쓰러지지 않고 캡슐로 가면 생존)")] public float finalInfectionCap = 92f;
+        P2InfectionStatus finalInf;
         P2InfectionProgression progression;
         public bool Started => started;
         public bool Ended => ended;
@@ -52,6 +54,7 @@ namespace Houston.P2
 
         void Update()
         {
+            if (finalStage && !ended && finalInf && finalInf.Level > finalInfectionCap) finalInf.SetInfection(finalInfectionCap);
             var hud = P2Hud.Instance; if (!hud) return;
             var kb = Keyboard.current; var mouse = Mouse.current;
             if (!started && showTitle)
@@ -88,6 +91,7 @@ namespace Houston.P2
             finalStage = true;
             var inf = health && health.infection ? health.infection : FindFirstObjectByType<P2InfectionStatus>();
             if (inf && inf.Level < finalInfection) inf.SetInfection(finalInfection);
+            finalInf = inf;
             if (interactor) interactor.hintOverride = "숨이 가쁘다 — 의료 캡슐에서 치료를 받아야 한다";
             P2Sfx.Play(P2Sfx.Kind.Error, 0.5f);
         }
@@ -106,6 +110,8 @@ namespace Houston.P2
             if (interactor) { interactor.hintOverride = ""; interactor.Locked = true; }
             if (health) health.enabled = false;
             if (progression) progression.SetGrowthEnabled(false);
+            yield return new WaitForSecondsRealtime(1.5f);                       // 캡슐에서 안정되는 모습 잠깐
+            foreach (var pod in FindObjectsByType<P2MedPodController>()) pod.enabled = false;   // 캡슐 안내 글자가 엔딩 화면에 겹치지 않게
             hud.ShowCard("", "", "", 1f);
             for (float a = 0f; a < 1f; a += Time.unscaledDeltaTime / 2.5f) { hud.SetCardAlpha(a); yield return null; }
             hud.SetCardAlpha(1f);
