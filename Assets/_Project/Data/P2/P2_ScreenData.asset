@@ -16,11 +16,11 @@ MonoBehaviour:
   - key: HX-12 WREN
     response: 'RECORD  HX-12 WREN
 
-      LOST 2031   LAST SECTOR A-4
+      LOST 2031   LAST RECORD SECTOR A-4
 
-      TRANSPONDER ECHO DETECTED
+      LATEST SIGNAL ANALYSIS COMPLETE
 
-      CURRENT POSITION  [DATA PENDING]
+      ESTIMATED CURRENT POSITION  C-2
 
       > RELAY POSITION TO PILOT'
     followUpResponse: 
@@ -72,9 +72,21 @@ MonoBehaviour:
       COLLISION DETECTED: SELF-DEFENSE MODE
 
       TO RECOVER, ENTER VESSEL MODEL'
-    followUpResponse: "MODEL ACCEPTED\nRECOVERY: PILOT SYSTEM PC KNOB\n  STEP 1  SET 300\xB0\n  STEP 2  SET 180\xB0\n(ANGLE FROM TOP, CLOCKWISE)"
+    followUpResponse: "MODEL HOUSTON ACCEPTED\nRECOVERY: PILOT REPAIR PANEL KNOBS\n  STEP 1  SET 300\xB0  (10 O'CLOCK)\n  STEP 2  SET 180\xB0  (6 O'CLOCK)\n(ANGLE FROM TOP, CLOCKWISE)"
+    followUpKey: HOUSTON
+  - key: SX3852
+    response: 'FAULT SX3852
+
+      RETURN FUEL BELOW MINIMUM
+
+      DIRECT RETURN UNAVAILABLE
+
+      EMERGENCY PROCEDURE: E-07
+
+      > CHECK MANUAL SHELF / ROUTE NAVIGATION'
+    followUpResponse: 
     followUpKey: 
-  surveyCode: 
+  surveyCode: A44202
   surveyResult: 'PLANET A SURVEY RESULT
 
     SOME CONDITIONS MET
@@ -84,12 +96,59 @@ MonoBehaviour:
     NEXT TARGET: PLANET B
 
     > CHECK ROUTE NAVIGATION'
-  pilotCoordinate: 
-  destinationCoordinate: 
+  surveys:
+  - key: A44202
+    response: "PLANET A SURVEY  A44202\nSITE A-02  F-4\nGRAVITY 0.94 G   TEMP 12\xB0C   RAD LOW\nSURFACE: UNKNOWN\nTOXIC GAS BELOW SURFACE\nHABITABILITY: UNSUITABLE (LONG-TERM)\nNEXT TARGET: PLANET B  F-5\n> CHECK ROUTE NAVIGATION"
+    followUpResponse: 
+    followUpKey: 
+  - key: B447D1
+    response: 'PLANET: KE-447D
+
+      HABITABILITY: SUITABLE
+
+      COLONIZATION CANDIDATE CONFIRMED
+
+      RETURN PROCEDURE AVAILABLE'
+    followUpResponse: 
+    followUpKey: 
+  planets:
+  - key: KE-447C
+    response: "PLANET  KE-447C\nGRAVITY   2.10 G\nTEMP      12\xB0C\nPRESSURE  2.40 ATM\nHABITABILITY: UNSUITABLE"
+    followUpResponse: 
+    followUpKey: 
+  - key: KE-447D
+    response: "PLANET  KE-447D\nGRAVITY   1.24 G\nTEMP      -12\xB0C\nPRESSURE  1.10 ATM\nHABITABILITY: SUITABLE"
+    followUpResponse: 
+    followUpKey: 
+  returnCode: RT-2751
+  returnResponse: 'RETURN CODE RT-2751 VERIFIED
+
+    RETURN AUTHORIZED
+
+    > PULL UPLINK LEVER TO SEND RETURN SIGNAL
+
+    > TELL PILOT: APPROVED'
+  fuelFaultCode: SX3852
+  planetASites: "SURVEY SITES (PLANET A)\n A-01 E-5 CRATER  HIGH RAD\n A-02 F-4 PLAIN   FLAT/LOW RAD\n A-03 E-3 FISSURE GAS VENTS"
+  detourRoute: "D-4 > E-4 PASSAGE BROKEN\nD-5 BLOCKED\nDETOUR  C-4 C-5 C-6\n  D-6 E-6 F-6 > F-5\nW1  N2  E3  S1\nDESTINATION PLANET B  F-5"
+  emergencyCodes:
+  - A44202
+  - B447D1
+  emergencyRoute: '<color=#FFB84D>EMERGENCY ROUTE E-07</color>
+
+    WAYPOINT 01: G-5
+
+    WAYPOINT 02: E-4
+
+    DESTINATION: EARTH B-1
+
+    FOLLOW WAYPOINT ORDER'
+  pilotCoordinate: C-2
+  destinationCoordinate: E-4
   routeNote: ROUTE LOCKED. RELAY DESTINATION TO PILOT.
   collisionDetail: 'DEBRIS FIELD DETECTED AHEAD.
 
     TIME TO IMPACT: CRITICAL'
-  driftedCoordinate: 
-  revisedCoordinate: 
-  nextDestinationCoordinate: 
+  driftedCoordinate: D-4
+  revisedCoordinate: C-4
+  nextDestinationCoordinate: F-5

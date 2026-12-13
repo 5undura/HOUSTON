@@ -120,7 +120,10 @@ namespace Houston.P1
             if (first == "PRECISION SCAN COMPLETE")
             {
                 o.Add("정밀 스캔 완료");
-                foreach (var l in src) if (l.StartsWith("ID CODE")) o.Add(Value(tr(l)).Replace("식별 코드", "코드"));
+                // 확정안 SEQ06 행성 B: 측정값(중력·온도·기압)도 관제에 불러 줘야 한다
+                foreach (var l in src)
+                    if (l.StartsWith("GRAVITY") || l.StartsWith("TEMPERATURE") || l.StartsWith("PRESSURE")) o.Add(Value(tr(l)));
+                    else if (l.StartsWith("ID CODE")) o.Add(Value(tr(l)).Replace("식별 코드", "코드"));
                 o.Add("관제에 전달");
                 return;
             }

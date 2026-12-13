@@ -84,19 +84,41 @@ namespace Houston.P1.EditorTests
             Check(field.interactable,"input enabled");field.text=text;Press("Key_Enter");
         }
         static string before(P1MissionState s)=>s.Position;
+        static readonly List<string> visited=new List<string>();
+        static string Btn(char d)=>d=='N'?"Button_N":d=='E'?"Button_E":d=='S'?"Button_S":"Button_W";
+        static P1Direction Dir(char d)=>d=='N'?P1Direction.North:d=='E'?P1Direction.East:d=='S'?P1Direction.South:P1Direction.West;
+        // 방향 문자열대로 한 칸씩 (방향 버튼은 머리만 돌리고 MOVE로 전진). 다 가면 true
+        static bool Fly(P1MissionState s,string route)
+        {
+            if(moves>=route.Length)return true;
+            View(0);
+            var want=Dir(route[moves]);
+            if(s.Heading!=want){string at=before(s);Press(Btn(route[moves]));Check(s.Moving && s.Position==at,"turn only");return false;}
+            Press("Button_Move");Check(s.Moving,"travel "+route+" #"+moves+" at "+s.Position+" "+s.Message);moves++;
+            return false;
+        }
+        // 막힌 쪽으로 MOVE: 움직이지 않아야 한다
+        static bool Bump(P1MissionState s,char d,string expect)
+        {
+            View(0);
+            if(s.Heading!=Dir(d)){Press(Btn(d));return false;}
+            string at=s.Position;Press("Button_Move");
+            Check(!s.Moving && s.Position==at && s.Message.StartsWith(expect),"blocked "+d+" at "+at+": "+s.Message);
+            return true;
+        }
         static void NextEnding(P1Ending expected)
         {
             Check(mission.State.Ending==expected,expected.ToString());
             display.SendMessage("LateUpdate");Check(display.pages[5].activeInHierarchy,"ending screen");
-            Debug.Log("P1 ending verified: "+expected);
+            Debug.Log("P1 ending verified: "+expected+" / "+mission.State.EndingText.Replace("\n"," / "));
             if(++run==3)
             {
-                Debug.Log("P1 COCKPIT PLAY CHECK PASSED: SEQ01-07 / ENDINGS 01, 02, 03");
+                Debug.Log("P1 COCKPIT PLAY CHECK PASSED: SEQ01-08 / ENDINGS 01, 02, 03");
                 Finish(true);
                 return;
             }
             EditorSceneManager.LoadSceneInPlayMode(Scene,new LoadSceneParameters(LoadSceneMode.Single));
-            step=moves=0;
+            step=moves=0;deadline=0;visited.Clear();
         }
         static void Finish(bool ok)
         {
@@ -117,7 +139,7 @@ namespace Houston.P1.EditorTests
                     Check(EditorApplication.timeSinceStartup<deadline,"P1 scene failed to initialize");
                     mission=Object.FindFirstObjectByType<P1Mission>();display=Object.FindFirstObjectByType<P1StationDisplay>();
                     if(mission==null || mission.State==null || Time.frameCount<2)return;
-                    deadline=EditorApplication.timeSinceStartup+100;
+                    deadline=EditorApplication.timeSinceStartup+300;
                     var original=Object.FindFirstObjectByType<P1ExternalCamera>();
                     var input=Object.FindFirstObjectByType<P1LocationConfirm>();
                     var field=(TMP_InputField)new SerializedObject(input).FindProperty("sectorInput").objectReferenceValue;
@@ -133,6 +155,7 @@ namespace Houston.P1.EditorTests
                 }
                 var s=mission.State;
                 Check(EditorApplication.timeSinceStartup<deadline,"timeout step "+step+" "+s.Stage+" "+s.Message);
+                if(s.Stage==P1Stage.AutoReturn && (visited.Count==0 || visited[visited.Count-1]!=s.Position))visited.Add(s.Position);
                 if(s.Moving)return;
                 switch(step)
                 {
@@ -143,61 +166,140 @@ namespace Houston.P1.EditorTests
                             Click(2,"SIGNAL LOST?");Click(2,"CANCEL");
                             Check(s.Ending==P1Ending.None,"cancel report");
                             Click(2,"SIGNAL LOST?");Click(2,"END MISSION");
+                            Check(s.EndingText=="CONTROL SIGNAL LOST","ending 03 text");
                             NextEnding(P1Ending.ContactLost);return;
                         }
-                        // 노션 SEQ02: 초록 파워 버튼 → 파랑 3, 노랑 1, 빨강 2, 주황 5
+                        // 확정안 SEQ02: 초록 파워 버튼 → 파랑 3, 노랑 1, 빨강 2, 주황 5
                         Press("Terminal_L_02");Press("Terminal_3");Check(s.Wire(1)==1,"power gate");
                         Press("Button_Power");Check(s.PanelPowered,"panel power");
                         Press("Terminal_L_02");Press("Terminal_3");Press("Terminal_L_03");Press("Terminal_1");
                         Press("Terminal_L_01");Press("Terminal_2");Press("Terminal_L_04");Press("Terminal_5");
-                        Check(s.Stage==P1Stage.FlightToA,"R-3 wiring");break;
+                        Check(s.Stage==P1Stage.FlightToA && s.Position.EndsWith("(1,1)"),"R-3 wiring");break;
                     case 2:
-                        if(s.Outage)
-                        {   // 노션 SEQ04: SX6543 → 시스템 PC 노브 300° → 180°
-                            for(int k=0;k<10;k++)Press("SystemKnob");Press("Button_Restart");Check(s.KnobStepOneDone,"knob 300");
-                            for(int k=0;k<8;k++)Press("SystemKnob");Press("Button_Restart");Check(!s.Outage,"knob 180");
-                        }
-                        // 노션 SEQ02: 방향 버튼은 머리만 돌림, MOVE로 전진, 좌표 실시간
-                        View(0);
-                        string dir=moves<7?"Button_E":"Button_N";
-                        P1Direction want=moves<7?P1Direction.East:P1Direction.North;
-                        if(s.Heading!=want){Press(dir);Check(s.Moving && s.Position==before(s),"turn only");return;}
-                        Press("Button_Move");Check(s.Moving,"travel");
-                        if(++moves<14)return;break;
+                        // 확정안 SEQ03: (1,2)는 소행성 → 경고 + 위치 유지
+                        if(!Bump(s,'N',"PROXIMITY"))return;
+                        break;
                     case 3:
-                        // 노션 SEQ05: 탐사 지점으로 이동 → 사진·SCAN → SCAN 10초 정밀 탐사 → 식별 코드
-                        Check(s.Stage==P1Stage.SurveyA && s.Position=="E-4","A orbit");View(1);
-                        Press("Button_Shoot");Check(!s.HasPhoto,"no site yet");Press("Button_Scan");Check(!s.Scanned,"scan needs site");
-                        View(0);if(s.Heading!=P1Direction.East){Press("Button_E");return;}
-                        Press("Button_Move");step=30;return;
-                    case 30:
+                        // 동1 북2 동2 북1 동1 → (5,4) 첫 도착에서 정전
+                        if(!Fly(s,"ENNEENE"))return;
+                        Check(s.Outage && s.Position.EndsWith("(5,4)") && s.Fault=="SX6543","outage at (5,4)");
+                        Press("Button_Move");Check(!s.Moving,"MOVE disabled in outage");
+                        // 확정안 SEQ04: 노브 300° → 180°
+                        for(int k=0;k<10;k++)Press("SystemKnob");Press("Button_Restart");Check(s.KnobStepOneDone,"knob 300");
+                        for(int k=0;k<8;k++)Press("SystemKnob");Press("Button_Restart");Check(!s.Outage,"knob 180");
+                        moves=0;break;
+                    case 4:
+                        // 북2 동2 북1 동1 북1 → (8,8) = E-4
+                        if(!Fly(s,"NNEENEN"))return;
+                        Check(s.Stage==P1Stage.SurveyA && s.Position=="E-4","A orbit E-4");
+                        View(1);Press("Button_Shoot");Check(!s.HasPhoto,"no site yet");Press("Button_Scan");Check(!s.Scanned,"scan needs site");
+                        moves=0;break;
+                    case 5:
+                        // A-01 E-5: 정밀 스캔 실패 (재시도 가능)
+                        if(!Fly(s,"N"))return;
+                        Check(s.Position=="E-5" && s.CurrentSite==0,"site 01");View(1);
+                        Press("Button_Shoot");Press("Button_Scan");mission.PrecisionScan();
+                        Check(!s.PrecisionDone && s.Message.Contains("FAILED"),"A-01 unsuitable");
+                        moves=0;break;
+                    case 6:
+                        if(!Fly(s,"SE"))return;
+                        // A-02 F-4: SCAN 10초 → A44202
                         Check(s.Position=="F-4" && s.CurrentSite==1,"site 02");View(1);
                         Press("Button_Shoot");Check(s.HasPhoto,"site photo");Press("Button_Scan");Check(s.SurveyLog.Contains("0.94 G"),"surface scan");
                         mission.SetPrecisionHold(4);Check(s.SurveyLog.Contains("PRECISION"),"hold shown");
-                        mission.PrecisionScan();Check(s.PrecisionDone && s.SurveyLog.Contains("ID CODE"),"precision scan");
-                        View(0);Press("Button_N");Check(s.Position=="D-4","drift");
-                        if(s.Heading!=P1Direction.East){Press("Button_E");return;}
-                        Press("Button_Move");Check(!s.Moving,"debris");step=31;return;
-                    case 31:
-                        if(s.Heading!=P1Direction.North){Press("Button_N");return;}
-                        Press("Button_Move");step=4;return;
-                    case 4: if(s.Heading!=P1Direction.East){Press("Button_E");return;} Press("Button_Move");break;
-                    case 5: Press("Button_Move");break;
-                    case 6:
-                        Check(s.Stage==P1Stage.SurveyB && s.Position=="F-5","B orbit");View(1);Press("Button_Shoot");
-                        Press("Button_Scan");foreach(var v in new[]{"4473","3200","20","225"})Enter(v);
-                        Check(s.Stage==P1Stage.Emergency && s.Total==24,"return burn");Click(2,"READ FAULT");View(3);
-                        if(run==1)
-                        {
-                            Press("Slider_04");Press("Slider_04");Check(s.Overloads==2 && s.Ending==P1Ending.None,"two violations");
-                            Press("Slider_04");NextEnding(P1Ending.Overload);return;
-                        }
-                        Press("Slider_01");Press("Slider_01");Press("Knob_02");Press("Knob_02");
-                        Click(2,"COMMIT");Click(2,"P2 LEVER READY");Check(s.SyncArmed,"ready");break;
+                        mission.PrecisionScan();Check(s.PrecisionDone && s.SurveyLog.Contains("ID CODE : A44202"),"precision scan A44202");
+                        View(0);Press("Button_N");Check(s.Position=="D-4" && s.Stage==P1Stage.CourseCorrection,"drift D-4");
+                        break;
                     case 7:
-                        if(s.SyncCount!=0)return;
-                        Press("Button_Restart");Check(s.Ending==P1Ending.Returned && s.Position=="B-1","ending 01");
+                        // D-4↔E-4 통로 파손, D-5 장애물: 경고만
+                        if(!Bump(s,'E',"PROXIMITY"))return;
+                        break;
+                    case 8:
+                        if(!Bump(s,'N',"PROXIMITY"))return;
+                        Check(s.Stage==P1Stage.CourseCorrection && s.Ending==P1Ending.None,"no fail outside SEQ08");
+                        moves=0;break;
+                    case 9:
+                        // 우회 서1 북2 동3 남1 → F-5
+                        if(!Fly(s,"WNNEEES"))return;
+                        Check(s.Stage==P1Stage.SurveyB && s.Position=="F-5","B orbit F-5");View(1);
+                        Press("Button_Scan");Check(!s.LoggedB,"B scan needs photo");
+                        Press("Button_Shoot");Check(s.HasPhoto,"B photo");Press("Button_Scan");Check(!s.LoggedB,"B needs 10 s hold");
+                        mission.SetPrecisionHold(5);Check(s.SurveyLog.Contains("PRECISION"),"B hold shown");
+                        mission.PrecisionScan();
+                        Check(s.LoggedB && s.SurveyLog.Contains("ID CODE : B447D1") && s.SurveyLog.Contains("GRAVITY : 1.24 G") &&
+                              s.SurveyLog.Contains("TEMPERATURE : -12 C") && s.SurveyLog.Contains("PRESSURE : 1.10 atm"),"KE-447D data / B447D1");
+                        // 확정안 SEQ07: 귀환 가동 → SX3852, REBOOT 비활성
+                        View(0);Press("Button_Move");
+                        Check(s.Stage==P1Stage.ReturnFault && s.Fault=="SX3852" && s.EmergencyAlarm && s.Jolt>0,"SX3852 return fault");
+                        Press("Button_Restart");Check(!s.Rebooted && s.Message.StartsWith("REBOOT DISABLED"),"reboot disabled");
+                        Check(s.Prompt.Length==0 || !s.Prompt.Contains("PLANET ID"),"no orbit plot");
+                        break;
+                    case 10:
+                        if(s.Stage==P1Stage.ReturnFault)return;
+                        Check(s.Stage==P1Stage.EmergencyRoute && s.Position=="F-5" && s.Fault=="SX3852","SEQ08 begins");
+                        mission.ConfirmControlApproval();Check(s.Stage==P1Stage.EmergencyRoute,"approval needs RT-2751");
+                        moves=0;
+                        if(run==1){step=20;return;}
+                        break;
+                    case 11:
+                        // 확정안 SEQ08: 동1 → G-5 경유지 01
+                        if(!Fly(s,"E"))return;
+                        Check(s.Position=="G-5" && s.Waypoint1Done && s.Message=="WAYPOINT 01 COMPLETE" && s.EngineBoost>0,"waypoint 01");
+                        moves=0;break;
+                    case 12:
+                        if(!Fly(s,"NWWS"))return;
+                        Press("Button_Restart");Check(!s.Rebooted,"reboot still disabled before E-4");
+                        moves=0;break;
+                    case 13:
+                        if(!Fly(s,"S"))return;
+                        Check(s.Position=="E-4" && s.Waypoint2Done && s.Message.StartsWith("WAYPOINT 02 COMPLETE") &&
+                              s.Fault=="--" && !s.EmergencyAlarm,"waypoint 02 / alarms off");
+                        Press("Button_Restart");
+                        Check(s.AwaitingApproval && s.RouteReport.Contains("EMERGENCY ROUTE COMPLETE") &&
+                              s.RouteReport.Contains("RETURN CODE: RT-2751") && s.RouteReport.Contains("AWAITING CONTROL APPROVAL"),"RT-2751");
+                        break;
+                    case 14:
+                    {
+                        var pc=GameObject.Find("P1_SystemPC_01/Screen_Error/WorldScreen_Screen_Error/Text");
+                        Check(pc,"PC screen");
+                        if(!pc.GetComponent<TMP_Text>().text.Contains("RT-2751"))return;   // 화면은 다음 프레임에 바뀐다
+                        var approve=Object.FindObjectsByType<Button>(FindObjectsInactive.Include).Single(x=>x.name=="Button_CONTROL APPROVED");
+                        if(!approve.gameObject.activeInHierarchy)return;
+                        Check(approve.interactable,"approval button shown");
+                        approve.onClick.Invoke();
+                        Check(s.Stage==P1Stage.AutoReturn,"auto return");
+                        break;
+                    }
+                    case 15:
+                        if(s.Ending==P1Ending.None)
+                        {
+                            Check(s.Stage==P1Stage.AutoReturn,"auto return stage");
+                            if(moves==0){moves=1;View(0);Press("Button_N");Check(s.Stage==P1Stage.AutoReturn && s.FlightStatus=="AUTO","no pilot control");}
+                            return;
+                        }
+                        Check(string.Join(",",visited)=="E-4,E-3,D-3,C-3,C-2,B-2,B-1","auto path "+string.Join(",",visited));
+                        Check(s.Position=="B-1" && s.EndingText.Contains("MISSION HOUSTON") && s.EndingText.Contains("PILOT RETURNED") &&
+                              s.EndingText.Contains("HABITABLE PLANET DISCOVERED") && s.EndingText.Contains("MISSION SUCCESS"),"ending 01 text");
                         NextEnding(P1Ending.Returned);return;
+                    case 20:
+                        // 엔딩 02: E-4를 먼저 가면 경유지로 치지 않음 → 위험 진입 3회
+                        if(!Fly(s,"WS"))return;
+                        Check(s.Position=="E-4" && !s.Waypoint2Done && s.Message.StartsWith("WAYPOINT ORDER"),"order enforced");
+                        Press("Button_Restart");Check(!s.Rebooted,"no reboot without order");
+                        moves=0;break;
+                    case 21:
+                        if(!Fly(s,"E"))return;   // F-4
+                        Check(s.Position=="F-4","at F-4");
+                        break;
+                    case 22:
+                        if(s.Heading!=P1Direction.East){Press("Button_E");return;}
+                        Press("Button_Move");Check(!s.Moving && s.Hazards==1 && s.Message.StartsWith("HAZARD 1/3"),"hazard 1 (G-4)");
+                        break;
+                    case 23:
+                        if(s.Heading!=P1Direction.South){Press("Button_S");return;}
+                        Press("Button_Move");Check(s.Hazards==2 && s.Ending==P1Ending.None,"hazard 2 (F-3)");
+                        Press("Button_Move");Check(s.Ending==P1Ending.Overload && s.EndingText=="PILOT SIGNAL LOST","ending 02");
+                        NextEnding(P1Ending.Overload);return;
                 }
                 step++;
             }

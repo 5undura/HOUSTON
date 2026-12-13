@@ -16,7 +16,7 @@ namespace Houston.P1
         TMP_Text flightSrc, systemSrc, repairSrc, sampleSrc;
         TMP_InputField codeInput;
         TMP_Text radar, scan, pc, repair, hint;
-        GameObject lossAsk;
+        GameObject lossAsk, approve;
         CanvasGroup ending;
         Text endingText;
         Image endingTitle;
@@ -210,6 +210,19 @@ namespace Houston.P1
             endingTitle = ir.gameObject.AddComponent<Image>(); endingTitle.preserveAspect = true; endingTitle.raycastTarget = false; endingTitle.enabled = false;
             var tr = HoustonUI.Rect(er, "Text", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-420, -230), new Vector2(420, -50));
             endingText = HoustonUI.Label(tr, "", 20, HoustonUI.PhosphorDim);
+
+            // 확정안 SEQ08: P1·P2는 음성으로만 이어져 있어서, 관제가 승인했다고 말하면 조종사가 이 버튼으로 받는다.
+            // RT-2751이 PC에 뜬 뒤에만 보인다.
+            HoustonUI.EnsureEventSystem();
+            var b = HoustonUI.Button(c.transform, "", new Vector2(0f, -250f), new Vector2(420f, 64f), 22, () => mission.ConfirmControlApproval());
+            b.name = "Button_CONTROL APPROVED";
+            var label = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
+            label.transform.SetParent(b.transform, false);
+            var lr = label.rectTransform; lr.anchorMin = Vector2.zero; lr.anchorMax = Vector2.one; lr.offsetMin = lr.offsetMax = Vector2.zero;
+            label.font = font; label.text = "CONTROL APPROVED"; label.fontSize = 26f; label.color = HoustonUI.Phosphor;
+            label.alignment = TextAlignmentOptions.Center; label.raycastTarget = false;
+            approve = b.gameObject;
+            approve.SetActive(false);
         }
 
         void Update()
@@ -230,13 +243,14 @@ namespace Houston.P1
                 string body;
                 if (s.Stage == P1Stage.Location) body = "SYSTEM STANDBY\nWAITING FOR\nPOSITION FIX";
                 else if (s.Outage) body = $"<size=160%>SX6543</size>\nMAIN POWER CUTOFF\nKNOB {s.SystemKnobAngle:000}\u00b0\n{s.Message}";
+                else if (s.RouteReport != null) body = s.RouteReport;
                 else if (s.Stage == P1Stage.Emergency)
                     body = $"FAULT {s.Fault}\nLIFE {s.Slider(0)} NAV {s.Slider(1)}\nCOMM {s.Slider(2)} ENG {s.Slider(3)}\nTOTAL {s.Total}/20  X{s.Overloads}\n{s.Prompt}\n{s.Message}";
                 else body = (s.Fault != "--" ? $"<size=130%>{s.Fault}</size>\n" : "SYSTEM OK\n") +
                             (s.Prompt.Length > 0 ? s.Prompt + "\n" : "") + s.Message;
                 if (s.SyncArmed) body += s.SyncCount > 0 ? $"\n<size=150%>SYNC {s.SyncCount}</size>" : "\n<size=150%>GO - REBOOT</size>";
                 pc.text = body + (codeInput && codeInput.interactable && !s.Outage ? $"\n> {input}{cursor}" : "");
-                pc.color = s.Outage ? new Color(1f, 0.45f, 0.3f) : Green;
+                pc.color = s.Outage || s.EmergencyAlarm ? new Color(1f, 0.45f, 0.3f) : Green;
             }
 
             float t = Time.unscaledTime;
@@ -246,6 +260,12 @@ namespace Houston.P1
                 float flick = 0.94f + 0.06f * Mathf.PerlinNoise(t * 7f, i * 3.1f);
                 if (g.group) g.group.alpha = flick;
                 if (g.light) { g.light.color = g.text.color; g.light.intensity = 0.1f * flick * (s.Outage && g.text != pc ? 0.4f : 1f); }
+            }
+
+            if (approve && approve.activeSelf != s.AwaitingApproval)
+            {
+                approve.SetActive(s.AwaitingApproval);
+                if (s.AwaitingApproval) { Cursor.lockState = CursorLockMode.None; Cursor.visible = true; }
             }
 
             hintTimer -= Time.unscaledDeltaTime;
@@ -259,8 +279,9 @@ namespace Houston.P1
                 var sp = skin ? skin.GetLabel(key) : null;
                 endingTitle.sprite = sp; endingTitle.enabled = sp;
                 if (endingArt) endingArt.color = s.Ending == P1Ending.Returned ? new Color(0.5f, 0.6f, 0.55f) : new Color(0.45f, 0.16f, 0.14f);
+                // 확정안 SEQ09 엔딩 문구
                 endingText.text = (sp ? "" : (s.Ending == P1Ending.Returned ? "ENDING 01  EARTH RETURN" : s.Ending == P1Ending.Overload ? "ENDING 02  SHIP LOST" : "ENDING 03  CONTROL LOST") + "\n\n") +
-                                  (s.Ending == P1Ending.Returned ? s.SurveyLog : "");
+                                  s.EndingText;
             }
             if (ending) ending.alpha = Mathf.MoveTowards(ending.alpha, shownEnding != P1Ending.None ? 1f : 0f, Time.unscaledDeltaTime * 0.5f);
         }

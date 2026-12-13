@@ -1,8 +1,8 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 namespace Houston.P2
 {
-    /// <summary>업링크 상태 (레버 ↔ 콘솔 작은 화면·상태 화면). SEQ07 "P1·P2 동시 조작" 자리.</summary>
+    /// <summary>업링크 상태 (레버 ↔ 콘솔 작은 화면·상태 화면). 확정안 SEQ08: RETURN 승인 뒤 레버로 귀환 신호 전송.</summary>
     public static class P2Uplink
     {
         public static float OpenUntil = -1f;
@@ -18,8 +18,9 @@ namespace Houston.P2
         [Tooltip("당겼을 때 손잡이 X축 회전 (도)")] public float pullAngle = 50f;
         Quaternion rest; float anim;
 
-        public override string Prompt => P2Uplink.IsOpen ? "" : "업링크 레버 당기기";
-        public override bool CanUse => !P2Uplink.IsOpen;
+        // 확정안 SEQ08: 터미널 RETURN RT-2751 승인 전에는 잠겨 있고, 승인 뒤 한 번 당기면 귀환 신호가 간다
+        public override string Prompt => CanUse ? "업링크 레버 당기기 — 귀환 신호 전송" : "";
+        public override bool CanUse => !P2Uplink.IsOpen && P2Progress.ReturnAuthorized && !P2Progress.ReturnSignalSent;
 
         void Awake()
         {
@@ -31,7 +32,8 @@ namespace Houston.P2
         {
             P2Uplink.OpenUntil = Time.time + openSeconds;
             P2Sfx.PlayAt(P2Sfx.Kind.Lever, transform.position);
-            who.Flash("업링크 개방 — " + openSeconds.ToString("0") + "초");
+            P2Progress.ReturnSignalSent = true; P2Progress.Notify();
+            who.Flash("귀환 신호 전송 — 조종사에게 승인 완료를 알려라");
         }
 
         void Update()

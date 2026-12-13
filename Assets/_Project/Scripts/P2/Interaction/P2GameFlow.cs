@@ -7,6 +7,7 @@ namespace Houston.P2
 {
     /// <summary>
     /// P2 씬의 시작·끝: 타이틀 → 클릭해서 시작 → 조작 설명, 의식을 잃으면 엔딩 03 화면 → R로 다시 시작.
+    /// 확정안(12/13) ENDING 01: 업링크로 귀환 신호를 보낸 뒤 감염이 심해짐 → 의료 캡슐 치료를 마치면 생존 엔딩.
     /// </summary>
     public sealed class P2GameFlow : MonoBehaviour
     {
@@ -18,7 +19,8 @@ namespace Houston.P2
         [Tooltip("시작 후 조작 설명을 띄울 시간 (초)")] public float controlsSeconds = 8f;
         public bool showTitle = true;
 
-        bool started, ended;
+        bool started, ended, finalStage;
+        [Tooltip("귀환 신호 전송 직후 감염을 최소 이 값까지 올린다 (확정안: 승인 뒤 증상 악화 → 캡슐로)")] public float finalInfection = 75f;
         P2InfectionProgression progression;
         public bool Started => started;
         public bool Ended => ended;
@@ -33,6 +35,9 @@ namespace Houston.P2
         IEnumerator Start()
         {
             if (health) health.OnCollapsed += OnCollapsed;
+            P2Progress.Changed += OnProgress;
+            foreach (var pod in FindObjectsByType<P2MedPodController>())
+                pod.onTreatmentFinished.AddListener(OnTreatmentFinished);
             yield return null;                                   // HUD 준비
             var hud = P2Hud.Instance;
             if (!showTitle || !hud) { started = true; yield break; }
@@ -75,6 +80,47 @@ namespace Houston.P2
             if (interactor) interactor.hintOverride = "";
         }
 
+        void OnDestroy() { P2Progress.Changed -= OnProgress; }
+
+        void OnProgress()
+        {
+            if (finalStage || ended || !P2Progress.ReturnSignalSent) return;
+            finalStage = true;
+            var inf = health && health.infection ? health.infection : FindFirstObjectByType<P2InfectionStatus>();
+            if (inf && inf.Level < finalInfection) inf.SetInfection(finalInfection);
+            if (interactor) interactor.hintOverride = "숨이 가쁘다 — 의료 캡슐에서 치료를 받아야 한다";
+            P2Sfx.Play(P2Sfx.Kind.Error, 0.5f);
+        }
+
+        void OnTreatmentFinished()
+        {
+            if (!finalStage || ended) return;
+            ended = true;
+            StartCoroutine(SurvivalEnding());
+        }
+
+        // 확정안 SEQ09 ENDING 01 — 두 사람의 귀환
+        IEnumerator SurvivalEnding()
+        {
+            var hud = P2Hud.Instance;
+            if (interactor) { interactor.hintOverride = ""; interactor.Locked = true; }
+            if (health) health.enabled = false;
+            if (progression) progression.SetGrowthEnabled(false);
+            hud.ShowCard("", "", "", 1f);
+            for (float a = 0f; a < 1f; a += Time.unscaledDeltaTime / 2.5f) { hud.SetCardAlpha(a); yield return null; }
+            hud.SetCardAlpha(1f);
+            yield return new WaitForSecondsRealtime(2f);
+            hud.ShowCard("", "경고음이 멎었다. 캡슐 안에서 의식이 돌아온다.", "", 1f);
+            yield return new WaitForSecondsRealtime(3.5f);
+            hud.ShowCard("", "P1: \"관제실, 들려? 나 돌아왔어.\"\n\nP2: \"들려. 임무 성공이야.\"", "", 1f);
+            yield return new WaitForSecondsRealtime(5f);
+            hud.ShowCard("MISSION COMPLETE", "PILOT STATUS: ALIVE\nCONTROL STATUS: STABLE\nMISSION: COMPLETE\nCOLONIZATION DATA: SECURED", "", 1f);
+            yield return new WaitForSecondsRealtime(5f);
+            hud.ShowCard("ENDING 01  두 사람의 귀환", "두 사람은 살아남았고, 인류는 새로운 터전을 찾았다.", "", 1f);
+            yield return new WaitForSecondsRealtime(4f);
+            hud.ShowCard("HOUSTON", "THANK YOU FOR PLAYING", "R  다시 시작", 1f);   // 크레딧 내용은 팀이 정하면 채움
+        }
+
         void OnCollapsed()
         {
             if (ended) return;
@@ -86,11 +132,11 @@ namespace Houston.P2
         {
             var hud = P2Hud.Instance;
             yield return new WaitForSecondsRealtime(1.5f);
-            hud.ShowCard("SIGNAL LOST", "관제사가 의식을 잃었다. 조종사는 응답 없는 통신 속에 홀로 남는다.", "", 1f);
+            hud.ShowCard("CONTROL SIGNAL LOST", "ENDING 03  관제사가 의식을 잃었다. 조종사는 응답 없는 통신 속에 홀로 남는다.", "", 1f);
             for (float a = 0f; a < 1f; a += Time.unscaledDeltaTime / 2f) { hud.SetCardAlpha(a); yield return null; }
             hud.SetCardAlpha(1f);
             yield return new WaitForSecondsRealtime(2f);
-            hud.ShowCard("SIGNAL LOST", "관제사가 의식을 잃었다. 조종사는 응답 없는 통신 속에 홀로 남는다.", "R  다시 시작", 1f);
+            hud.ShowCard("CONTROL SIGNAL LOST", "ENDING 03  관제사가 의식을 잃었다. 조종사는 응답 없는 통신 속에 홀로 남는다.", "R  다시 시작", 1f);
         }
     }
 }

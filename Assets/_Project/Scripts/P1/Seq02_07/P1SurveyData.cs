@@ -72,19 +72,26 @@ namespace Houston.P1
         public int initialLife = 8, initialNav = 7, initialComm = 3;
         public float countdownSeconds = 3f, restartWindowSeconds = 2f;
         public bool restrictContactLossToFinalBurn;
-        // Notion SEQ05. Site cells are temporary (Notion: coordinates from P2's route navigation, not decided yet).
-        // Site 02 readings are Notion's example screen (A-02, 0.94 G, 12 C, LOW, UNKNOWN); the rest are pending.
+        // 확정안 SEQ05: A-01 분화구 E-5(높은 방사선) / A-02 평원 F-4(정답) / A-03 균열지대 E-3. P2 자료(P2_ScreenData.planetASites)와 같음.
         public P1SurveySite[] planetASites =
         {
-            new P1SurveySite("01 CRATERS", 5, 5, "A-01"),
+            new P1SurveySite("01 CRATERS", 5, 5, "A-01", "0.94 G", "12 C", "HIGH", "CRATERS"),
             new P1SurveySite("02 FLAT PLAIN", 6, 4, "A-02", "0.94 G", "12 C", "LOW", "UNKNOWN"),
-            new P1SurveySite("03 FISSURES", 5, 3, "A-03"),
+            new P1SurveySite("03 FISSURES", 5, 3, "A-03", "0.94 G", "12 C", "LOW", "FISSURES"),
         };
-        [UnityEngine.Tooltip("-1 = any site accepted (Notion manual conditions not decided)")]
-        public int precisionSite = -1;
+        [UnityEngine.Tooltip("정밀 탐사 정답 지점 (0부터). 확정안: 1 = A-02 F-4. -1 = 아무 지점")]
+        public int precisionSite = 1;
         public float precisionHoldSeconds = 10f;
-        [UnityEngine.Tooltip("Final survey ID code (same as P2_ScreenData.surveyCode). Empty = [DATA PENDING]")]
-        public string surveyCode = "";
+        [UnityEngine.Tooltip("행성 A 식별 코드 (P2_ScreenData.surveyCode와 같음)")]
+        public string surveyCode = "A44202";
+        [UnityEngine.Tooltip("확정안 SEQ06 행성 B(KE-447D) 식별 코드")]
+        public string planetBCode = "B447D1";
+        [UnityEngine.Tooltip("확정안 SEQ07 귀환 연료 부족 오류 코드")]
+        public string fuelFaultCode = "SX3852";
+        [UnityEngine.Tooltip("확정안 SEQ08 REBOOT 뒤 귀환 코드")]
+        public string returnCode = "RT-2751";
+        [UnityEngine.Tooltip("예전 SEQ07 전력 슬라이더 퍼즐을 쓸지 (확정안: 쓰지 않음)")]
+        public bool useLegacyPowerPuzzle;
 
         public P1SurveyData PlanetB => visitKe447d ? ke447d : ke447c;
 

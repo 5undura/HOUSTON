@@ -149,7 +149,8 @@ namespace Houston.P1
                 foreach (var a in mission.GetComponents<AudioSource>()) if (a.clip == clip) engine = a;
                 if (!engine) return;
             }
-            float pitch = Mathf.Lerp(0.72f, 1.14f, push) + (turning != 0 ? 0.12f : 0f) + (Mathf.PerlinNoise(Time.time * 1.7f, 2f) - 0.5f) * 0.06f;
+            float pitch = Mathf.Lerp(0.72f, 1.14f, push) + (turning != 0 ? 0.12f : 0f) + (Mathf.PerlinNoise(Time.time * 1.7f, 2f) - 0.5f) * 0.06f
+                + 0.35f * mission.State.EngineBoost;   // 확정안 SEQ08 경유지 01: 엔진 가속음
             engine.pitch = Mathf.Lerp(engine.pitch, pitch, 1f - Mathf.Exp(-dt * 6f));
         }
 

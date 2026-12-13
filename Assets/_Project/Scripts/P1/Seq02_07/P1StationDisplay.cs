@@ -36,13 +36,13 @@ namespace Houston.P1
                 switch (state.Ending)
                 {
                     case P1Ending.Returned:
-                        report = "01   EARTH RETURN\n\nOrbit insertion complete at B-1. Both survey records recovered.\n\n" + state.SurveyLog;
+                        report = "01   EARTH RETURN\n\n" + state.EndingText + "\n\n" + state.SurveyLog;
                         break;
                     case P1Ending.Overload:
-                        report = "02   SHIP LOST\n\nThird PR-20 violation. The power bus overloaded during the return burn. Telemetry ended in a spacecraft explosion.";
+                        report = "02   SHIP LOST\n\n" + state.EndingText;
                         break;
                     default:
-                        report = "03   CONTROL LOST\n\nGround control has stopped responding. The return mission is incomplete.";
+                        report = "03   CONTROL LOST\n\n" + state.EndingText;
                         break;
                 }
                 pages[page].GetComponentInChildren<TMP_Text>().text = report;

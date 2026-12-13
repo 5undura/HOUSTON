@@ -262,17 +262,15 @@ def starmap(out):
     _header(s, "DEEP SPACE MAP  SECTOR GRID", "SURVEY 2071")
     ox, oy, cs = 40, 20, 24
     _grid8(s, ox, oy, cs)
-    # 소행성대 (C~D열 3행 근처 띠) — 점묘
-    for _ in range(160):
-        x = ox + int(rng.uniform(1.6, 5.4) * cs); y = oy + int(rng.uniform(4.6, 5.4) * cs + (x - ox) * 0.12)
-        s.px(x, y, (120, 100, 70))
-    s.text(ox + 5 * cs + 4, oy + int(5.5 * cs), "BELT", (150, 120, 80))
-    # SEQ05 잔해 지대: D-4 → E-4 직선 항로 위 (경로 새로고침하면 D-5 → E-5로 돌아감)
-    dx0, dy0 = _cell(ox, oy, cs, "D", 4); dx1, dy1 = _cell(ox, oy, cs, "E", 4)
-    for _ in range(26):
-        x = int(rng.uniform(dx0 + 4, dx1 - 2)); y = int(rng.uniform(dy0 - 7, dy0 + 7))
-        s.px(x, y, RED); s.px(x + 1, y + 1, RED)
-    s.text(dx0 + 2, dy0 + 9, "DEBRIS", RED)
+    # 2026-12-13 노션 확정안: 전체 항로 장애물 20칸 (P1과 같은 배치) + D-4↔E-4 사이 통로 파손
+    for c in BIG_OBSTACLES:
+        x, y = _cell(ox, oy, cs, c[0], int(c[1:]))
+        s.rect(x - cs // 2 + 2, y - cs // 2 + 2, x + cs // 2 - 2, y + cs // 2 - 2, (46, 22, 22))
+        s.line(x - 6, y - 6, x + 6, y + 6, RED); s.line(x - 6, y + 6, x + 6, y - 6, RED)
+    dx0, dy0 = _cell(ox, oy, cs, "D", 4)
+    wx = dx0 + cs // 2
+    for k in range(-cs // 2 + 2, cs // 2 - 1, 2): s.px(wx, dy0 + k, RED); s.px(wx + 1, dy0 + k, RED)
+    s.text(wx - 14, dy0 + cs // 2 + 1, "BROKEN", RED)
     # 고정 표식
     ex, ey = _cell(ox, oy, cs, "B", 1); s.circle(ex, ey, 4, CYAN); s.circle(ex, ey, 2, CYAN); s.text(ex + 6, ey - 2, "EARTH", CYAN)
     ax, ay = _cell(ox, oy, cs, "E", 4); s.circle(ax, ay, 4, AMBER); s.text(ax + 6, ay - 2, "KE-442", AMBER)
@@ -287,7 +285,7 @@ def starmap(out):
     s.frame(px0, 16, 444, 228, (30, 60, 110)); s.text(px0 + 4, 20, "LEGEND", WHITE); s.line(px0 + 2, 27, 442, 27, (30, 60, 110))
     s.text(px0 + 6, 34, "COL A-H : WEST > EAST", BLUE); s.text(px0 + 6, 44, "ROW 1-8 : SOUTH > NORTH", BLUE)
     s.text(px0 + 6, 54, "BEARING 0 = NORTH, CW", BLUE)
-    for k, (t, c) in enumerate((("O  PLANET", AMBER), ("+  SHIP", GREEN), ("X  DEBRIS", RED), ("*  PLAN POINT", CYAN))):
+    for k, (t, c) in enumerate((("O  PLANET", AMBER), ("X  NO ENTRY", RED), ("|  BROKEN PASSAGE", RED), ("*  PLAN POINT", CYAN))):
         s.text(px0 + 6, 70 + k * 10, t, c)
     s.frame(px0 + 4, 118, 440, 224, (30, 60, 110)); s.text(px0 + 8, 122, "DATA", WHITE)   # 코드가 채울 칸
     s.crt(scan=0.86, vign=0.3); s.save(os.path.join(out, "UI_P2_Screen_StarMap_01.png"))
@@ -300,16 +298,13 @@ def starmap(out):
         c = C(12, 12, (0, 0, 0)); draw(c); c.save(os.path.join(out, "UI_P2_Icon_%s_01.png" % name))
 
 
-# SEQ03 P2 지도 (2051년 관측) — 구현설계 예시 격자 그대로 (y=8이 위)
-BELT_MAP = ["." "#" "." "." "." "#" "." "G",
-            "#" "." "." "." "#" "." "#" ".",
-            "#" "." "#" "." "." "." "#" ".",
-            "." "." "." "#" "." "." "#" ".",
-            "." "." "#" "." "#" "#" "#" ".",
-            "." "#" "#" "#" "#" "#" "#" ".",
-            "." "." "." "." "." "#" "#" ".",
-            "S" "." "." "." "." "." "." "."]
-UNSTABLE = [(6, 2), (7, 4), (7, 7), (3, 6), (5, 7)]
+# 2026-12-13 노션 확정안 SEQ03 소행성대 내부 지도 (P1과 같은 18칸, y=8이 위). 예전 22칸·'궤도 불안정' 표시는 폐기
+BELT_OBSTACLES = {(3, 1), (1, 2), (3, 2), (4, 2), (5, 3), (1, 4), (2, 4), (6, 4), (2, 5), (4, 5), (6, 5), (7, 5), (3, 6), (8, 6),
+                  (4, 7), (6, 7), (5, 8), (7, 8)}
+BELT_MAP = ["".join("S" if (x, y) == (1, 1) else "G" if (x, y) == (8, 8) else "#" if (x, y) in BELT_OBSTACLES else "."
+                    for x in range(1, 9)) for y in range(8, 0, -1)]
+UNSTABLE = []
+BIG_OBSTACLES = ["E1", "D2", "E2", "F2", "B3", "F3", "G3", "A4", "G4", "A5", "B5", "D5", "H5", "B6", "H6", "C7", "D7", "E7", "F7", "G7"]
 
 
 def asteroid_chart(out):
@@ -337,10 +332,8 @@ def asteroid_chart(out):
     s.frame(px0, 16, 444, 228, (40, 50, 70)); s.text(px0 + 4, 20, "LEGEND", WHITE); s.line(px0 + 2, 27, 442, 27, (40, 50, 70))
     s.text(px0 + 6, 34, "X 1-8 WEST > EAST", BLUE); s.text(px0 + 6, 44, "Y 1-8 SOUTH > NORTH", BLUE)
     s.text(px0 + 6, 60, "O  ASTEROID", (150, 120, 90))
-    s.frame(px0 + 6, 70, px0 + 13, 77, AMBER); s.text(px0 + 18, 71, "ORBIT UNSTABLE:", AMBER)
-    s.text(px0 + 18, 81, "MAY HAVE MOVED 1", AMBER)
-    s.text(px0 + 6, 96, "S  START   G  GOAL", GREEN)
-    s.text(px0 + 6, 112, "DATA 20 YRS OLD.", RED); s.text(px0 + 6, 122, "TRUST PILOT REPORT.", RED)
+    s.text(px0 + 6, 74, "S  START (1,1)", GREEN); s.text(px0 + 6, 84, "G  EXIT (8,8) > E-4", CYAN)
+    s.text(px0 + 6, 100, "NO ENTRY ON ASTEROID", RED); s.text(px0 + 6, 110, "ONE CELL PER MOVE", BLUE)
     s.frame(px0 + 4, 136, 440, 224, (40, 50, 70)); s.text(px0 + 8, 140, "ROUTE LOG", WHITE)    # 코드가 채울 칸
     s.crt(scan=0.86, vign=0.28); s.save(os.path.join(out, "UI_P2_Screen_AsteroidChart_01.png"))
 

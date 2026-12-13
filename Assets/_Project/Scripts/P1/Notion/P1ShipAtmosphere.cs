@@ -17,7 +17,7 @@ namespace Houston.P1
         Transform cam;
         Vector3 camBase;
         bool camBaseSet;
-        bool wasOutage;
+        bool wasOutage, wasFuelAlarm;
         float outageT;
         UnityEngine.UI.Image dark;
         float ambient0 = -1f;
@@ -91,7 +91,11 @@ namespace Houston.P1
             if (!mission || mission.State == null) return;
             var s = mission.State;
             bool outage = s.Outage;
-            bool redAlert = s.Stage == P1Stage.CourseCorrection;
+            // 확정안 SEQ07~08: 귀환 연료 부족(SX3852)부터 E-4 도착까지 경고음·붉은 경고등
+            bool fuelAlarm = s.EmergencyAlarm;
+            bool redAlert = s.Stage == P1Stage.CourseCorrection || fuelAlarm;
+            if (fuelAlarm && !wasFuelAlarm) P2.P2Sfx.Play(P2.P2Sfx.Kind.Error, 0.9f);
+            wasFuelAlarm = fuelAlarm;
             if (outage && !wasOutage) { outageT = 0; P2.P2Sfx.Play(P2.P2Sfx.Kind.Error, 0.9f); }
             wasOutage = outage;
             outageT += Time.unscaledDeltaTime;
@@ -99,12 +103,13 @@ namespace Houston.P1
             // 조명: 정전이면 거의 꺼지고 가끔 깜빡임
             float k = 1f;
             if (outage) k = outageT < 0.6f ? (Random.value < 0.5f ? 0.05f : 0.6f) : (Random.value < 0.01f ? 0.35f : 0.06f);
+            else if (fuelAlarm) k = Random.value < 0.02f ? 0.3f : 0.55f;   // E-4 도착하면 조명 복구
             for (int i = 0; i < lights.Length; i++) if (lights[i]) lights[i].intensity = baseIntensity[i] * k;
             RenderSettings.ambientIntensity = ambient0 * Mathf.Lerp(0.15f, 1f, k);
             RenderSettings.ambientLight = ambientColor0 * Mathf.Lerp(0.15f, 1f, k);   // Flat 주변광은 색으로 줄여야 함
             if (dark)
             {
-                float a = outage ? Mathf.Lerp(0.45f, 0.15f, k) : 0f;
+                float a = outage || fuelAlarm ? Mathf.Lerp(0.45f, 0.15f, k) : 0f;
                 var dc = dark.color; dc.a = Mathf.MoveTowards(dc.a, a, Time.unscaledDeltaTime * (outage ? 6f : 1.2f)); dark.color = dc;
             }
 
@@ -122,21 +127,22 @@ namespace Houston.P1
             }
 
             SetPlaying(alarm, outage || redAlert, outage ? 0.4f : 0.25f);
-            SetPlaying(engine, s.Moving && !outage, 0.3f);
+            SetPlaying(engine, (s.Moving || s.EngineRunning) && !outage, 0.3f + 0.25f * s.EngineBoost, s.AtEarth ? 0.12f : 1.5f);   // B-1: 엔진이 천천히 잦아듦
             SetPlaying(chatter, redAlert, 0.22f);
 
             if (!cam) return;
             if (!camBaseSet) { camBase = cam.localPosition; camBaseSet = true; }
             float amp = Houston.HoustonSettings.ReduceMotion ? 0f : outage && outageT < 2.5f ? 0.025f * (1f - outageT / 2.5f) + 0.004f :
                         outage ? 0.003f : s.Moving ? 0.004f : redAlert ? 0.002f : 0f;
+            if (!Houston.HoustonSettings.ReduceMotion) amp += s.Jolt;   // 귀환 가동·경유지 통과 때 크게 흔들림
             float t = Time.unscaledTime * 23f;
             cam.localPosition = camBase + new Vector3(Mathf.PerlinNoise(t, 0) - .5f, Mathf.PerlinNoise(0, t) - .5f, 0) * 2f * amp;
         }
 
-        static void SetPlaying(AudioSource a, bool on, float vol)
+        static void SetPlaying(AudioSource a, bool on, float vol, float rate = 1.5f)
         {
             if (!a) return;
-            a.volume = Mathf.MoveTowards(a.volume, on ? vol : 0f, Time.unscaledDeltaTime * 1.5f);
+            a.volume = Mathf.MoveTowards(a.volume, on ? vol : 0f, Time.unscaledDeltaTime * rate);
             if (on && !a.isPlaying) a.Play();
             else if (!on && a.isPlaying && a.volume <= 0.001f) a.Stop();
         }

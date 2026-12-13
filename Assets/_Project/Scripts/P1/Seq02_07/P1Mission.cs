@@ -98,6 +98,8 @@ namespace Houston.P1
         public void CommitPower() => Run(State.CommitPower);
         public void ConfirmUplink() => Run(State.ConfirmUplink);
         public void ReportControlLost() => Run(State.ReportContactLost);
+        // 확정안 SEQ08: P2가 음성으로 승인을 알려 주면 누른다 → 자동 귀환
+        public void ConfirmControlApproval() => Run(State.ConfirmControlApproval);
         internal void RecordSitePhoto() => Run(State.RecordSitePhoto);
 
         public void SubmitCode()
@@ -186,7 +188,7 @@ namespace Houston.P1
                 PaintLamp(repairLamp, State.Stage != P1Stage.Diagnosis ? Color.green :
                     State.PanelPowered ? new Color(1f, .48f, .04f) : Color.red);
             string title = State.Stage == P1Stage.Ending ? $"ENDING {(int)State.Ending:00}" :
-                $"SEQ {(int)State.Stage:00} / {State.Stage}";
+                $"SEQ {State.SeqNumber:00} / {State.Stage}";
             string sync = State.SyncArmed ? (State.SyncCount > 0 ? $"SYNC {State.SyncCount}" : "GO - RESTART") : "";
             string system = pcPage == "FAULT" ? $"FAULT: {State.Fault}" :
                 $"FLIGHT: {State.FlightStatus}\nACTIVE FAULT: {State.Fault}";
@@ -198,8 +200,7 @@ namespace Houston.P1
             Label(feedbackText, State.Message);
             Label(repairText, RepairReadout());
             if (codeInput != null)
-                codeInput.interactable = State.Stage == P1Stage.Diagnosis || State.InSurvey ||
-                    State.Stage == P1Stage.Emergency;
+                codeInput.interactable = State.Stage == P1Stage.Diagnosis || State.Stage == P1Stage.Emergency;
             Changed?.Invoke();
             if (State.Ending == P1Ending.None || State.Ending == shownEnding) return;
             shownEnding = State.Ending;

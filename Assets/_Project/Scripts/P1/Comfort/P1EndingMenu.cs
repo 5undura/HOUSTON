@@ -71,7 +71,9 @@ namespace Houston.P1
             Cursor.lockState = CursorLockMode.None; Cursor.visible = true;
         }
 
-        bool CanRetry(P1MissionState s) => last == P1Stage.Emergency && s.Ending != P1Ending.Returned && ShownEnding != null && Loads != null;
+        // 확정안: 비상 귀환(SEQ08) 중 실패하면 F-5에서 다시. 예전 전력 퍼즐(Emergency)도 그대로 지원
+        bool CanRetry(P1MissionState s) => (last == P1Stage.Emergency || last == P1Stage.EmergencyRoute) &&
+            s.Ending != P1Ending.Returned && ShownEnding != null && Loads != null;
 
         void Build()
         {
@@ -106,6 +108,13 @@ namespace Houston.P1
         void Retry()
         {
             var s = mission.State;
+            if (last == P1Stage.EmergencyRoute)
+            {
+                s.RetryEmergencyRoute();
+                foreach (var w in FindObjectsByType<P1WorldScreens>(FindObjectsInactive.Include)) ShownEnding.SetValue(w, P1Ending.None);
+                mission.CheckStatus();
+                return;
+            }
             var loads = (int[])Loads.GetValue(s);
             for (int i = 0; i < 4; i++) loads[i] = startLoads[i];
             Set(s, nameof(s.Overloads), 0);

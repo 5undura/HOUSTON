@@ -97,18 +97,25 @@ def save(name, x, peak=0.8, loop=False, fade=0.03):
 
 
 # ---------- 짧은 소리 ----------
-def key():          # 낡은 기계식 키: 둔한 '턱' (밝은 틱 대신)
-    body = modes(0.16, [120, 270, 540], [0.03, 0.016, 0.008], [1, .45, .2])
-    hit = biquad(noise(0.02), "lp", 1800) * env(0.02, 0.0005, 0.004)
-    return verb(mix(body, hit * .6), wet=.18, tail=.25)
+# 12/13 사용자: "소리 전체적으로 낮고 길고 단순하면 좋겠음" (+ 마림바처럼 들리는 높은 울림 금지)
+# → 짧은 효과음은 낮은 사인 하나(살짝 배음) + 부드러운 시작·긴 꼬리, 높은 금속 울림·딸깍 없음
+def low_tone(sec, f, attack=0.02, release=None, harm=0.25):
+    t = t_(sec); release = release or sec * 0.8
+    z = np.sin(2 * math.pi * f * t) + harm * np.sin(2 * math.pi * f * 2 * t)
+    z *= np.clip(t / attack, 0, 1) * np.exp(-np.maximum(t - attack, 0) / (release / 3))
+    return biquad(z, "lp", 900)
 
 
-def enter():        # 단말기 확인음: 낮고 무표정한 두 음, 살짝 어긋남
-    t = t_(0.5)
-    tone = np.where(t < 0.18, np.sin(2 * math.pi * 147 * t), np.sin(2 * math.pi * 139 * t))
-    tone += 0.45 * np.sin(2 * math.pi * 294.6 * t) + 0.3 * np.sin(2 * math.pi * 73.5 * t)
-    tone *= np.where(t < 0.18, 1, 0.8) * np.clip((0.42 - t) / 0.08, 0, 1) * np.clip(t / 0.01, 0, 1)
-    return verb(crush(speaker(tone, 120, 1800), 2), wet=.3, tail=.6)
+def low_air(sec, f=420):
+    return biquad(biquad(noise(sec), "bp", f, 0.6), "lp", 900) * swell(sec)
+
+
+def key():          # 키: 아주 낮고 부드러운 '툭' (글자마다 나서 너무 길면 겹침)
+    return verb(mix(low_tone(0.3, 70, 0.004, 0.22, 0.15), low_air(0.12, 300) * .25), wet=.12, tail=.25)
+
+
+def enter():        # 확인: 낮은 음 하나가 길게 사라짐
+    return verb(low_tone(0.9, 98, 0.015, 0.8, 0.3), wet=.25, tail=.8)
 
 
 def error():        # 오류: 낮게 긁는 버저, 반음 어긋난 두 음이 맥놀이
@@ -119,22 +126,18 @@ def error():        # 오류: 낮게 긁는 버저, 반음 어긋난 두 음이 
     return verb(crush(speaker(z, 90, 1500), 2.5) * gate, wet=.35, tail=.9)
 
 
-def beep():         # 환자 모니터: 차갑고 가는 삐, 길게 울림 (병원 같은)
-    t = t_(0.16)
-    z = np.sin(2 * math.pi * 784 * t) * env(0.16, 0.004, 0.05)
-    return verb(z, IR_BIG, wet=.45, tail=1.1)
+def beep():         # 환자 모니터·P1 안내: 낮고 둥근 '음—' (짧게 치는 울림 대신 일정하게 울리다 천천히 사라짐)
+    t = t_(0.5)
+    z = np.sin(2 * math.pi * 262 * t) * np.clip(t / 0.03, 0, 1) * np.clip((0.5 - t) / 0.3, 0, 1)
+    return verb(biquad(z, "lp", 700), wet=.15, tail=.4)
 
 
-def click():        # 스위치: 무거운 금속 '철컥'
-    hit = biquad(noise(0.03), "lp", 2200) * env(0.03, 0.0005, 0.005)
-    body = modes(0.4, [95, 212, 880], [0.09, 0.05, 0.025], [1, .6, .2])
-    return verb(mix(hit, body), wet=.28, tail=.6)
+def click():        # 스위치: 낮은 '퉁' 하나
+    return verb(mix(low_tone(0.6, 58, 0.006, 0.5, 0.2), low_air(0.1, 350) * .3), wet=.18, tail=.5)
 
 
-def press():        # 조종석 버튼: 눌리는 '텅' + 철판 울림
-    hit = biquad(noise(0.04), "lp", 1500) * env(0.04, 0.001, 0.008)
-    body = modes(0.6, [64, 160, 361, 910], [0.16, 0.09, 0.05, 0.02], [1, .6, .35, .12])
-    return verb(mix(hit * .8, body), wet=.32, tail=.8)
+def press():        # 조종석 버튼: 낮고 묵직한 '둥' (12/13 마림바 같던 철판 울림 제거)
+    return verb(mix(low_tone(0.8, 50, 0.008, 0.7, 0.2), low_air(0.12, 280) * .3), wet=.2, tail=.6)
 
 
 def lever():        # 레버: 녹슨 래칫 → 묵직하게 떨어짐 + 긴 울림
@@ -160,34 +163,23 @@ def pill():         # 약통: 플라스틱 통 안에서 알약 굴러가는 둔
     return verb(biquad(y, "lp", 3500), wet=.2, tail=.3)
 
 
-def paper():        # 종이: 마른 바스락 (높은 쉭 소리 대신 낮게)
-    z = biquad(biquad(noise(0.35), "bp", 1600, 0.6), "lp", 3800)
-    z *= swell(0.35) * (0.6 + 0.4 * np.abs(np.sin(t_(0.35) * 37)))
-    return verb(z, wet=.18, tail=.3)
+def paper():        # 종이: 낮고 느린 바스락
+    return verb(low_air(0.7, 500) * (0.7 + 0.3 * np.abs(np.sin(t_(0.7) * 11))), wet=.15, tail=.4)
 
 
-def focus():        # 가까이 보기: 숨 들이쉬는 듯한 낮은 바람
-    z = biquad(biquad(noise(0.6), "bp", 520, 0.7), "lp", 1400) * swell(0.6)
-    z += biquad(brown(0.6), "hp", 120) * swell(0.6) * 0.15
-    return verb(z, wet=.25, tail=.4)
+def focus():        # 가까이 보기: 낮은 바람 한 번
+    return verb(mix(low_air(1.0, 260), low_tone(1.0, 45, 0.3, 0.9, 0) * .3), wet=.2, tail=.5)
 
 
-def swivel():       # 시점 바꿀 때(P1 자리 이동): 2026-12-12 사용자 "오오~ 거슬린다" → 음높이가 오르내리던 삐걱 소리를 빼고
-                    # 음높이 없는 짧은 의자 마찰 + 낮은 '툭' 하나로
-    L = 0.45
-    rub = biquad(biquad(noise(L), "bp", 700, 0.7), "lp", 1800) * swell(L) * 0.35
-    thud = modes(0.3, [62, 131], [0.08, 0.04], [1, .4]) * 0.5
-    z = mix(rub, thud)
-    return verb(z, wet=.2, tail=.3)
+def swivel():       # 시점 바꿀 때: 낮은 마찰 한 번 (음높이 없음)
+    return verb(low_air(0.8, 300) * .8, wet=.18, tail=.4)
 
 
-def fluo_tick():    # 형광등 깜빡임: 안정기 '틱' + 짧게 지직거리는 120Hz 윙 (깜빡일 때마다 하나씩)
-    hit = biquad(noise(0.012), "bp", 2600, 1.5) * env(0.012, 0.0003, 0.002)
-    ring = modes(0.08, [1830, 3420], [0.01, 0.006], [1, .5]) * .35
-    t = t_(0.16)
-    buzz = np.sign(np.sin(2 * math.pi * 120 * t)) * (1 + 0.5 * np.sign(np.sin(2 * math.pi * 240 * t))) * env(0.16, 0.002, 0.05)
-    buzz = biquad(biquad(buzz, "hp", 200), "lp", 3000) * .25
-    return verb(mix(hit, ring, buzz), wet=.2, tail=.3)
+def fluo_tick():    # 형광등 깜빡임: 12/13 "깜빡일 때마다 마림바 소리" → 높은 울림(1830·3420Hz)과 딸깍 제거,
+    t = t_(0.9)                                           # 낮은 전기 웅— 하나가 커졌다 사라짐
+    buzz = np.sin(2 * math.pi * 60 * t) + 0.35 * np.sin(2 * math.pi * 120 * t) + 0.12 * np.sign(np.sin(2 * math.pi * 120 * t))
+    buzz *= np.clip(t / 0.04, 0, 1) * np.exp(-np.maximum(t - 0.04, 0) / 0.28)
+    return verb(biquad(buzz, "lp", 500) * .9, wet=.15, tail=.5)
 
 
 # ---------- 반복음 ----------

@@ -19,16 +19,20 @@ namespace Houston.P2
         {
             if (frame) AddBackground(frame);
             key = AddText("", 6, 26, 72, 48, 9, Green, TextAnchor.MiddleCenter);
-            seq = AddText("07", 87, 26, 40, 48, 12, Green, TextAnchor.MiddleCenter);   // 마지막 동기화 단계 (플레이 테스트: "--"라 언제 쓰는지 몰랐음)
+            seq = AddText("08", 87, 26, 40, 48, 12, Green, TextAnchor.MiddleCenter);   // 마지막 동기화 단계 (플레이 테스트: "--"라 언제 쓰는지 몰랐음)
             objective = AddText("", 137, 26, 98, 48, 7, Green);
         }
 
         void Update()
         {
             bool open = P2Uplink.IsOpen;
-            key.text = open ? "OPEN\n" + Mathf.CeilToInt(P2Uplink.Remaining).ToString("00") + "s" : "CLOSED";   // 남은 초 (키 번호로 오해했음)
-            key.color = open ? Amber : Green;
-            objective.text = open ? "UPLINK OPEN.\nSYNC WITH PILOT NOW." : "FINAL SYNC ONLY.\nPULL ON PILOT'S\nCOUNT.";
+            // 확정안 SEQ08: 잠김 → 터미널 RETURN 승인 → 레버 → 전송 완료
+            bool sent = P2Progress.ReturnSignalSent, ok = P2Progress.ReturnAuthorized;
+            key.text = open ? "OPEN\n" + Mathf.CeilToInt(P2Uplink.Remaining).ToString("00") + "s" : sent ? "SENT" : ok ? "READY" : "LOCKED";   // 남은 초 (키 번호로 오해했음)
+            key.color = open || (ok && !sent) ? Amber : Green;
+            objective.text = sent ? "RETURN SIGNAL SENT.\nTELL PILOT:\nRETURN APPROVED."
+                           : ok ? "RETURN AUTHORIZED.\nPULL LEVER TO\nSEND SIGNAL."
+                           : "LOCKED.\nNEEDS TERMINAL\nRETURN + CODE.";
         }
     }
 }

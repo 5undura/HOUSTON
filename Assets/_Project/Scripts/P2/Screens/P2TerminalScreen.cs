@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -27,9 +27,9 @@ namespace Houston.P2
 
         /// <summary>SEQ05 탐사 결과를 확인했을 때 (항로 내비가 행성 B 좌표를 띄운다)</summary>
         public static event Action SurveyCompleted;
-        public static bool SurveyDone { get; private set; }
+        public static bool SurveyDone => (P2Progress.Surveys & 1) != 0;
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() { SurveyDone = false; SurveyCompleted = null; }
+        static void ResetStatics() { SurveyCompleted = null; }
 
         P2ScreenData.Entry awaiting;   // 두 번째 입력(기체 모델)을 기다리는 오류 코드
 
@@ -97,18 +97,22 @@ namespace Houston.P2
                     Print("  SEARCH <ID> <NAME>   VESSEL RECORD");
                     Print("  ERROR <CODE>         FAULT LOOKUP");
                     Print("  SURVEY <CODE>        PLANET SURVEY RESULT");
+                    Print("  RETURN <CODE>        RETURN APPROVAL");
                     Print("  CLEAR                CLEAR SCREEN");
                     return;
                 case "CLEAR": lines.Clear(); return;
                 case "SEARCH": Search(rest); return;
                 case "ERROR": Error(rest); return;
                 case "SURVEY": Survey(rest); return;
+                case "RETURN": Return(rest); return;
             }
             if (awaiting != null) { FollowUp(cmd); return; }
             // 노션: "터미널에 HX-12 WREN 입력하면 좌표 출력" → 명령어 없이도 받는다
             if (data && P2ScreenData.Find(data.vessels, cmd) != null) { Search(cmd); return; }
             if (data && P2ScreenData.Find(data.errors, cmd) != null) { Error(cmd); return; }
             if (data && !string.IsNullOrWhiteSpace(data.surveyCode) && P2ScreenData.Normalize(cmd) == P2ScreenData.Normalize(data.surveyCode)) { Survey(cmd); return; }
+            if (data && P2ScreenData.Find(data.surveys, cmd) != null) { Survey(cmd); return; }
+            if (data && P2ScreenData.Find(data.planets, cmd) != null) { Search(cmd); return; }
             if (cmd.StartsWith("HX")) { Search(cmd); return; }        // "HX-12"만 쳐도 이름이 필요하다고 안내
             Print("UNKNOWN COMMAND. TYPE HELP."); lastError = true;
         }
@@ -116,7 +120,7 @@ namespace Houston.P2
         void Search(string q)
         {
             if (q.Length == 0) { Print("USAGE: SEARCH <ID> <NAME>"); return; }
-            var e = data ? P2ScreenData.Find(data.vessels, q) : null;
+            var e = data ? P2ScreenData.Find(data.vessels, q) ?? P2ScreenData.Find(data.planets, q) : null;
             if (e != null) { Print(e.response); return; }
             // ID만 쳤을 때: 이름까지 필요하다고 알려 준다 (이름은 복도 현황판에 있음)
             string n = P2ScreenData.Normalize(q);
@@ -124,6 +128,14 @@ namespace Houston.P2
                 foreach (var v in data.vessels)
                     if (v != null && P2ScreenData.Normalize(v.key).StartsWith(n) && n.Length >= 3)
                     { Print("ID AND VESSEL NAME REQUIRED."); lastError = true; return; }
+            // "KE-447"처럼 행성 이름 앞부분: 비슷한 행성들을 알려 준다 (확정안 SEQ06: C/D 구분)
+            if (data && data.planets != null && n.Length >= 3)
+            {
+                var hits = new List<string>();
+                foreach (var pl in data.planets)
+                    if (pl != null && P2ScreenData.Normalize(pl.key).StartsWith(n)) hits.Add(pl.key);
+                if (hits.Count > 0) { Print("MULTIPLE MATCHES: " + string.Join(", ", hits)); Print("SEARCH <FULL NAME>"); return; }
+            }
             Print("NO RECORD: " + q); lastError = true;
         }
 
@@ -134,6 +146,8 @@ namespace Houston.P2
             if (e == null) { Print("UNKNOWN FAULT CODE: " + q); lastError = true; return; }
             Print(e.response);
             awaiting = string.IsNullOrWhiteSpace(e.followUpResponse) ? null : e;
+            if (data && !string.IsNullOrWhiteSpace(data.fuelFaultCode) && P2ScreenData.Normalize(q) == P2ScreenData.Normalize(data.fuelFaultCode) && !P2Progress.FuelFaultSeen)
+            { P2Progress.FuelFaultSeen = true; P2Progress.Notify(); }
         }
 
         // 노션 SEQ04: "복구 방법을 원한다면 해당 기체 모델을 입력하시오" → 맞으면 노브 안내
@@ -149,11 +163,39 @@ namespace Houston.P2
         void Survey(string q)
         {
             if (q.Length == 0) { Print("USAGE: SURVEY <CODE>"); return; }
+            if (data && data.surveys != null && data.surveys.Length > 0)
+            {
+                // 확정안: 행성마다 식별 코드가 따로 (A44202 → 행성 A 부적합, B447D1 → KE-447D 적합)
+                int idx = -1;
+                for (int i = 0; i < data.surveys.Length; i++)
+                    if (data.surveys[i] != null && P2ScreenData.Normalize(data.surveys[i].key) == P2ScreenData.Normalize(q)) idx = i;
+                if (idx < 0) { Print("NO SURVEY DATA: " + q); lastError = true; return; }
+                Print(data.surveys[idx].response);
+                int bit = 1 << idx;
+                if ((P2Progress.Surveys & bit) == 0)
+                {
+                    P2Progress.Surveys |= bit;
+                    if (idx == 0) SurveyCompleted?.Invoke();
+                    P2Progress.Notify();
+                }
+                return;
+            }
             string want = data ? data.surveyCode : "";
             if (!string.IsNullOrWhiteSpace(want) && P2ScreenData.Normalize(q) != P2ScreenData.Normalize(want))
             { Print("NO SURVEY DATA: " + q); lastError = true; return; }
             Print(data ? data.surveyResult : "[DATA PENDING]");
-            if (!SurveyDone) { SurveyDone = true; SurveyCompleted?.Invoke(); }
+            if (!SurveyDone) { P2Progress.Surveys |= 1; SurveyCompleted?.Invoke(); P2Progress.Notify(); }
+        }
+
+        // 확정안 SEQ08: P1이 REBOOT 후 받은 RT-2751 → 승인 → 업링크 레버로 귀환 신호
+        void Return(string q)
+        {
+            if (q.Length == 0) { Print("USAGE: RETURN <CODE>"); return; }
+            string want = data ? data.returnCode : "";
+            if (string.IsNullOrWhiteSpace(want) || P2ScreenData.Normalize(q) != P2ScreenData.Normalize(want))
+            { Print("INVALID RETURN CODE: " + q); lastError = true; return; }
+            Print(data.returnResponse);
+            if (!P2Progress.ReturnAuthorized) { P2Progress.ReturnAuthorized = true; P2Progress.Notify(); }
         }
 
         void Print(string text)

@@ -20,6 +20,7 @@ namespace Houston.P1
         Color normal;
         P1Stage stage;
         int site = -1;
+        bool wp1, wp2, report;
         string announce;
         float blinkUntil;
 
@@ -56,6 +57,10 @@ namespace Houston.P1
                 else if (stage == P1Stage.SurveyB) Announce("행성 B 도착!");
                 else blinkUntil = 0f;
             }
+            // 확정안 SEQ08 경유지 통과·귀환 코드
+            if (s.Waypoint1Done != wp1) { wp1 = s.Waypoint1Done; if (wp1) Announce("경유지 01 통과!"); }
+            if (s.Waypoint2Done != wp2) { wp2 = s.Waypoint2Done; if (wp2) Announce("경유지 02 통과!"); }
+            if (s.AwaitingApproval != report) { report = s.AwaitingApproval; if (report) Announce("귀환 코드 RT-2751"); }
             if (stage == P1Stage.SurveyA && !s.Moving && s.CurrentSite != site)
             {
                 site = s.CurrentSite;
@@ -81,7 +86,7 @@ namespace Houston.P1
         // 화면이 좁아서 한 줄에 크게 나오려면 11자 안팎까지만
         static string Guide(P1MissionState s)
         {
-            bool blocked = s.Message.StartsWith("PROXIMITY");
+            bool blocked = s.Message.StartsWith("PROXIMITY") || s.Message.StartsWith("EDGE OF CHART");
             switch (s.Stage)
             {
                 case P1Stage.FlightToA:
@@ -99,9 +104,21 @@ namespace Houston.P1
                     return s.Moving ? "이동 중" : "관제에 항로 요청";
                 case P1Stage.SurveyB:
                     if (!s.HasPhoto) return "2번에서 촬영";
-                    return s.Scanned ? "3번 PC에 입력" : "2번에서 스캔";
+                    return s.LoggedB ? "코드 전달 후 MOVE" : "SCAN 10초 누르기";
                 case P1Stage.Emergency:
                     return "비상! 3번 PC로";
+                case P1Stage.ReturnFault:
+                    return "귀환 연료 부족!";
+                case P1Stage.EmergencyRoute:
+                    if (s.AwaitingApproval) return "관제 승인 대기";
+                    if (s.Waypoint2Done) return "3번 PC REBOOT";
+                    if (s.Message.StartsWith("HAZARD")) return $"위험 진입 {s.Hazards}/3!";
+                    if (s.Message.StartsWith("WAYPOINT ORDER")) return "경유지 순서 틀림";
+                    if (blocked) return "막힘 · 방향 전환";
+                    if (s.Moving) return "이동 중";
+                    return s.Waypoint1Done ? "경유지 02로" : "관제 경유지대로";
+                case P1Stage.AutoReturn:
+                    return s.AtEarth ? "지구 도착" : "자동 귀환 중";
                 default:
                     return null;
             }

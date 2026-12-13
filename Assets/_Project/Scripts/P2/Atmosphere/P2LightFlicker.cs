@@ -89,7 +89,7 @@ namespace Houston.P2
 
             on = !on;
             Apply(on ? Random.Range(0.75f, 1.15f) : Random.Range(0f, 0.12f));
-            if (tick && tick.clip) { tick.pitch = Random.Range(0.85f, 1.15f); tick.PlayOneShot(tick.clip, on ? 1f : 0.6f); }
+            if (tick && tick.clip) { tick.pitch = Random.Range(0.95f, 1.05f); tick.PlayOneShot(tick.clip, on ? 1f : 0.6f); }
             toggles--;
             // 꺼진 채로 잠깐 머무르는 때가 있어야 '고장 난 형광등' 같다
             float wait = on ? Random.Range(0.03f, 0.14f) : (Random.value < 0.2f ? Random.Range(0.4f, 1.6f) : Random.Range(0.02f, 0.1f));

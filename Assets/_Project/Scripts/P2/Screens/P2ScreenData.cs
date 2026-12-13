@@ -1,9 +1,9 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 namespace Houston.P2
 {
     /// <summary>
-    /// P2 관제실 컴퓨터 화면이 답하는 내용. 노션 "게임엔진 퍼즐 요소 정리" 기준.
+    /// P2 관제실 컴퓨터 화면이 답하는 내용. 2026-12-13부터 노션 "HOUSTON — 퍼즐 및 게임 진행 확정안" 기준.
     /// 노션에 아직 없는 값(좌표 숫자 등)은 비워 두면 화면에 [DATA PENDING]으로 나온다.
     /// </summary>
     [CreateAssetMenu(menuName = "HOUSTON/P2 Screen Data", fileName = "P2_ScreenData")]
@@ -30,6 +30,25 @@ namespace Houston.P2
         public string surveyCode;
         [TextArea(2, 8)] public string surveyResult =
             "PLANET A SURVEY RESULT\nSOME CONDITIONS MET\nHABITABILITY: UNSUITABLE\nNEXT TARGET: PLANET B\n> CHECK ROUTE NAVIGATION";
+
+        [Header("관리자 터미널 SURVEY (확정안: [0] 행성 A A44202, [1] 행성 B B447D1). 비어 있으면 위 surveyCode 하나만 씀")]
+        public Entry[] surveys;
+        [Header("관리자 터미널 SEARCH 행성 데이터베이스 (확정안 SEQ06 KE-447C / KE-447D)")]
+        public Entry[] planets;
+        [Header("관리자 터미널 RETURN (확정안 SEQ08 최종 귀환 코드)")]
+        public string returnCode;
+        [TextArea(2, 8)] public string returnResponse;
+        [Tooltip("이 오류 코드를 조회하면 내비가 비상 귀환 경로 입력으로 바뀐다 (확정안 SEQ07)")]
+        public string fuelFaultCode;
+
+        [Header("항로 내비 (확정안 SEQ03·05·08)")]
+        [Tooltip("행성 A 목적지와 함께 보여 줄 정밀 탐사 후보 지점")]
+        [TextArea(2, 6)] public string planetASites;
+        [Tooltip("행성 A 탐사 후 경로 이탈 좌표를 넣으면 보여 줄 우회 경로")]
+        [TextArea(2, 8)] public string detourRoute;
+        [Tooltip("비상 귀환 경로 계산에 넣어야 하는 탐사 식별 코드 (확정안 SEQ08: A44202, B447D1)")]
+        public string[] emergencyCodes;
+        [TextArea(2, 8)] public string emergencyRoute;
 
         [Header("항로 내비게이션 (SEQ03 좌표 입력, SEQ05 경로 새로고침)")]
         [Tooltip("P1 현재 좌표. 비워 두면 어떤 입력이든 받는다")]
@@ -58,5 +77,19 @@ namespace Houston.P2
         }
 
         public static string OrPending(string v) => string.IsNullOrWhiteSpace(v) ? "[DATA PENDING]" : v;
+    }
+
+    /// <summary>P2 화면끼리 공유하는 진행 상태 (터미널 → 내비 → 업링크). 확정안 SEQ05~08</summary>
+    public static class P2Progress
+    {
+        public static int Surveys;             // 비트: 1 = 행성 A, 2 = 행성 B
+        public static bool FuelFaultSeen;      // ERROR SX3852 조회
+        public static bool ReturnAuthorized;   // RETURN RT-2751
+        public static bool ReturnSignalSent;   // 업링크 레버로 귀환 신호 전송
+        public static event System.Action Changed;
+        public static void Notify() => Changed?.Invoke();
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() { Surveys = 0; FuelFaultSeen = ReturnAuthorized = ReturnSignalSent = false; Changed = null; }
     }
 }

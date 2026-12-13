@@ -65,7 +65,7 @@ namespace Houston.P1
                 i.sprite = skin.logo; i.preserveAspect = true; i.raycastTarget = false;
             }
             else HoustonUI.Label(logo, "HOUSTON", 96, HoustonUI.Phosphor);
-            HoustonUI.Label(Band(c, "Sub", 0.34f, 0.41f, 0f), "HX-21 조종실", 22, new Color(0.7f, 0.85f, 0.75f));
+            HoustonUI.Label(Band(c, "Sub", 0.34f, 0.41f, 0f), "HOUSTON 조종실", 22, new Color(0.7f, 0.85f, 0.75f));
             HoustonUI.Label(Band(c, "Prompt", 0.18f, 0.36f, 0f), "클릭해서 시작", 20, HoustonUI.Phosphor);
             Cursor.lockState = CursorLockMode.None; Cursor.visible = true;
         }

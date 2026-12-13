@@ -243,6 +243,9 @@ namespace Houston.P1
                 case "CourseCorrection": return "항로 보정";
                 case "SurveyB": return "행성 B 탐사";
                 case "Emergency": return "비상 귀환";
+                case "ReturnFault": return "귀환 연료 부족";
+                case "EmergencyRoute": return "비상 귀환";
+                case "AutoReturn": return "자동 귀환";
                 case "Ending": return "엔딩";
                 default: return s;
             }
@@ -386,6 +389,40 @@ namespace Houston.P1
             { "ORBIT ACQUIRED - PHOTO AND SCAN", "궤도 진입 - 촬영과 스캔" },
             { "THRUST COMPLETE", "추진 완료" },
 
+            // 확정안 SEQ06 행성 B
+            { "PLANET B FINAL DATA", "행성 B 최종 데이터" },
+            { "HOLD SCAN 10 S FOR PLANET SCAN", "SCAN 10초 누르기" },
+            { "PLANET SCAN COMPLETE - RELAY DATA AND ID CODE", "스캔 완료 · 수치와 코드 전달" },
+            { "PHOTO, THEN HOLD SCAN 10 S", "촬영 후 SCAN 10초" },
+            { "RELAY CODE, THEN MOVE TO START RETURN", "코드 전달 후 MOVE로 귀환" },
+            { "NO INPUT NEEDED", "입력 불필요" },
+
+            // 확정안 SEQ07 귀환 연료 부족 · SEQ08 중력 도움 비상 귀환
+            { "DIRECT RETURN UNAVAILABLE - MANUAL NAVIGATION", "직접 귀환 불가 · 수동 비행" },
+            { "FOLLOW CONTROL WAYPOINTS", "관제 경유지대로 비행" },
+            { "WAYPOINT 02 NEXT", "다음 경유지 02" },
+            { "PRESS REBOOT", "REBOOT 누르기" },
+            { "EDGE OF CHART - HOLD POSITION", "항로 밖 · 위치 유지" },
+            { "WAYPOINT 01 COMPLETE", "경유지 01 통과" },
+            { "WAYPOINT 02 COMPLETE - REBOOT AVAILABLE", "경유지 02 통과 · 재부팅 가능" },
+            { "WAYPOINT ORDER - PASS WAYPOINT 01 FIRST", "순서 틀림 · 경유지 01 먼저" },
+            { "HOLD AT E-4 - REBOOT SYSTEM", "E-4 대기 · 재부팅" },
+            { "EMERGENCY ROUTE COMPLETE", "비상 항로 완료" },
+            { "AWAITING CONTROL APPROVAL", "관제 승인 대기" },
+            { "CONTROL APPROVED", "관제 승인 확인" },
+            { "NO RETURN CODE ISSUED", "귀환 코드 없음" },
+            { "CONTROL APPROVED - AUTO RETURN TO B-1", "관제 승인 · B-1 자동 귀환" },
+            { "RETURN AUTHORIZED", "귀환 승인됨" },
+            { "AUTO RETURN TO B-1", "B-1 자동 귀환" },
+            { "AUTO RETURN IN TRANSIT", "자동 귀환 중" },
+            { "AUTO", "자동 비행" },
+            { "EARTH ORBIT B-1", "지구 궤도 B-1" },
+            { "ENGINE SHUTDOWN", "엔진 정지" },
+            { "EARTH ORBIT B-1 - ENGINE SHUTDOWN", "지구 궤도 B-1 · 엔진 정지" },
+            { "MISSION HOUSTON - MISSION SUCCESS", "MISSION HOUSTON · 임무 성공" },
+            { "PILOT SIGNAL LOST", "조종사 신호 두절" },
+            { "CONTROL SIGNAL LOST", "관제 신호 두절" },
+
             // 수리판·PC 화면
             { "PANEL R-3  POWER ON", "R-3 패널  전원 켜짐" },
             { "PANEL R-3  POWER OFF", "R-3 패널  전원 꺼짐" },
@@ -418,6 +455,12 @@ namespace Houston.P1
             (R(@"^RADIATION : (.+)$"),                          m => "방사선 : " + m.Groups[1].Value.Replace("LOW", "낮음").Replace("HIGH", "높음")),
             (R(@"^SURFACE : (.+)$"),                            m => "지표 : " + m.Groups[1].Value.Replace("UNKNOWN", "미확인")),
             (R(@"^ID CODE : (.+)$"),                            m => "식별 코드 : " + m.Groups[1].Value),
+            (R(@"^PRESSURE : (.+)$"),                           m => "기압 : " + m.Groups[1].Value),
+            (R(@"^RETURN CODE: (.+)$"),                         m => "귀환 코드: " + m.Groups[1].Value),
+            (R(@"^RETURN CODE (\S+) - RELAY TO CONTROL$"),     m => $"귀환 코드 {m.Groups[1].Value} · 관제에 전달"),
+            (R(@"^RETURN ENGINE ENGAGED - FAULT (\S+)$"),      m => $"귀환 엔진 가동 · {m.Groups[1].Value}"),
+            (R(@"^REBOOT DISABLED - FAULT (\S+)$"),            m => $"재부팅 불가 · {m.Groups[1].Value}"),
+            (R(@"^HAZARD (\d+)/(\d+) - PROXIMITY ALERT - HOLD POSITION$"), m => $"위험 진입 {m.Groups[1].Value}/{m.Groups[2].Value} · 위치 유지"),
             (R(@"^(\d+) / (\d+) s$"),                           m => $"{m.Groups[1].Value} / {m.Groups[2].Value} 초"),
             (R(@"^RADAR: (.+)$"),                               m => RadarKo(m.Groups[1].Value)),
             (R(@"^FLIGHT: (.+)$"),                              m => "비행: " + Sub(m.Groups[1].Value)),

@@ -86,7 +86,7 @@ namespace Houston.P1
                 holding = scanCollider.Raycast(ray, out _, 6f);
             }
             var s = mission.State;
-            if (holding && s.Stage == P1Stage.SurveyA && !s.PrecisionDone && s.CurrentSite >= 0)
+            if (holding && s.CanPrecisionScan)   // 행성 A 탐사 지점, 행성 B(확정안 SEQ06) 모두 SCAN 10초
             {
                 hold += Time.unscaledDeltaTime;
                 if (!fired && hold >= SecondsNeeded) { fired = true; mission.PrecisionScan(); }
