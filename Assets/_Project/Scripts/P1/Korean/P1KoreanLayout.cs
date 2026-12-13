@@ -171,23 +171,41 @@ namespace Houston.P1
                 return null;
             }
 
-            if (body[0] == "SX6543")   // 정전: 코드 / 상태 / 노브 각도
+            if (body[0] == "SX6543")   // 정전: 코드 / 상태 / 어디를 만질지 (각도는 4번 화면에 나온다)
             {
                 string msg = body.Count > 3 ? body[3] : "";
-                bool plain = msg.Length == 0 || msg.StartsWith("MAIN POWER CUTOFF") || msg.StartsWith("KNOB ");
+                bool plain = !msg.Contains("REJECTED") && !msg.StartsWith("STEP ");   // 다른 알림이 끼어들어 쪽이 갈라지지 않게
                 o.Add("SX6543");
-                o.Add(plain ? "주전원 차단" : msg.Contains("REJECTED") ? "순서 틀림" : tr(msg));
-                if (body.Count > 2) o.Add(tr(body[2]));
+                o.Add(plain ? "주전원 차단" : msg.Contains("REJECTED") ? "각도 틀림" : tr(msg));
+                o.Add("4번 패널로");
                 return null;
             }
 
             if (body[0].StartsWith("FAULT ") && body.Count > 4)   // 비상 귀환: 합계·알림 먼저, 부하 표는 다음 쪽
             {
+                string note = body[body.Count - 1];
+                if (body[4] == "CONFIRM P2 LEVER READY")   // 확정했으면 다음에 누를 것만
+                {
+                    o.Add(note.StartsWith("EARLY") ? "너무 빨랐음" : "배분 확정됨"); o.Add("관제 준비되면"); o.Add("E 한 번 더");
+                    return null;
+                }
+                if (body[3].StartsWith("TOTAL 20/20"))
+                {
+                    bool wrong = note.StartsWith("COMMIT REJECTED");
+                    o.Add("합계 20/20"); o.Add(wrong ? "배분이 틀림" : "E 눌러 확정"); o.Add(wrong ? "관제에 확인" : "");
+                    return input != null && input.TrimEnd('_', ' ') != ">" ? input : null;
+                }
+                // 기획 SEQ 07·08: SX3852 귀환 연료 부족. PR-20은 관제가 펼칠 수칙 번호
+                bool first = body[3] == "TOTAL 24/20  X0";   // 아직 아무것도 안 했으면 오류부터
+                if (first) { o.Add("SX3852"); o.Add("귀환 연료 부족"); o.Add("PR-20·4번 패널"); }
                 var total = Regex.Match(body[3], @"^TOTAL (\d+)/20  X(\d+)$");
                 o.Add(total.Success ? $"합 {total.Groups[1].Value}/20 위반{total.Groups[2].Value}" : tr(body[3]));
                 for (int i = body.Count - 1; i > 3; i--) AddMessage(body, i, o, tr);
-                while (o.Count % 3 != 0 && o.Count < 3) o.Add("");
-                o.Add(body[0].Substring(6).Replace(" / ", "/")); o.Add(body[1]); o.Add(body[2]);
+                if (!first)
+                {
+                    while (o.Count % 3 != 0 && o.Count < 3) o.Add("");
+                    o.Add("SX3852"); o.Add(body[1]); o.Add(body[2]);
+                }
                 return input != null && input.TrimEnd('_', ' ') != ">" ? input : null;
             }
 
@@ -214,14 +232,16 @@ namespace Houston.P1
             var wires = new List<string>();
             foreach (var l in src)
             {
-                if (l.Length == 0) continue;
+                // 스위치와 부하는 비상 귀환 때만 쓰고, 그때는 P1LoadPanel이 따로 보여 준다
+                if (l.Length == 0 || l.StartsWith("SW")) continue;
                 string s = tr(l);
+                if (s.StartsWith("슬라이더:")) continue;
                 if (l.StartsWith(">") || (l.StartsWith(" ") && l.Contains(":")))
                     wires.Add((s[0] == '>' ? ">" : " ") + s.Substring(1).Trim().Replace(": ", ""));
                 else
                 {
                     FlushWires(wires, o);
-                    o.Add(s.Replace("R-3 패널  ", "R-3 ").Replace("   ", " ").Replace("슬라이더:", "부하"));
+                    o.Add(s.Replace("R-3 패널  ", "R-3 ").Replace("   ", " "));
                 }
             }
             FlushWires(wires, o);

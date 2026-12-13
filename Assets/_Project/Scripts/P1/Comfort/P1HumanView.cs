@@ -28,10 +28,7 @@ namespace Houston.P1
             new Vector3(0f, 1.36f, 0.05f), new Vector3(0.05f, 1.3f, 0f), new Vector3(0f, 1.42f, 0.1f), new Vector3(0f, 1.3f, 0f),
         };
 
-        // 3번은 위쪽 SYSTEM 화면과 조작판을 함께 담는다. 정전이면 콘솔 앞면 아래의 노브까지 들어오게 물러난다.
-        const int SystemPc = 2;
-        static readonly Vector3 KnobEye = new Vector3(0f, 1.42f, 0.35f), Knob = new Vector3(-0.84f, 0.44f, -0.98f);
-
+        // 3번은 위쪽 SYSTEM 화면과 조작판을 함께 담는다.
         static readonly float[] Yaws = { 0f, 90f, 180f, 270f };
         static readonly Vector3[][] Content =
         {
@@ -50,8 +47,6 @@ namespace Houston.P1
         Vector3 eye; float fov;
         Quaternion clean, applied;  // 내가 각도를 더하기 전 / 더한 뒤
         bool added;
-        P1Mission mission;
-        bool showKnob;
         Vector3 seat;               // 카메라가 부모에서 떨어져 있는 거리 (흔들림을 더하기 전)
         Vector2 look;
 
@@ -81,7 +76,6 @@ namespace Houston.P1
             mount = transform.parent;
             seat = transform.position - mount.position;
             views = stationViews;
-            mission = FindAnyObjectByType<P1Mission>();
             target = Nearest(transform.rotation);
             Fit();
             transform.rotation = views[target].rotation;
@@ -98,7 +92,6 @@ namespace Houston.P1
                 var yaw = Quaternion.Euler(0, Yaws[i], 0);
                 float top = -90f, bottom = 90f;
                 var from = Eyes[i]; var content = Content[i];
-                if (i == SystemPc && showKnob) { from = KnobEye; content = new[] { content[0], content[1], content[2], content[3], Knob }; }
                 foreach (var p in content)
                 {
                     var d = Quaternion.Inverse(yaw) * (p - from);
@@ -138,12 +131,6 @@ namespace Houston.P1
             if (added && Quaternion.Angle(transform.rotation, applied) < 0.01f) transform.rotation = clean;
             else if (added) target = Nearest(transform.rotation);
             added = false;
-
-            bool outage = mission && mission.State != null && mission.State.Outage;
-            if (outage == showKnob) return;
-            showKnob = outage;
-            Fit();
-            if (target == SystemPc) transform.rotation = poses[target].rotation;   // P1ViewSmoother가 부드럽게 따라간다
         }
 
         void LateUpdate()

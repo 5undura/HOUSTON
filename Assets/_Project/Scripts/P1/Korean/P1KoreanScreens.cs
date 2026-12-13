@@ -53,7 +53,7 @@ namespace Houston.P1
 
         // ---------- 폰트 ----------
 
-        static TMP_FontAsset KoreanFont()
+        internal static TMP_FontAsset KoreanFont()
         {
             if (korean) return korean;
             var src = Resources.Load<Font>(FontPath);
