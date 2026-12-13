@@ -168,8 +168,9 @@ namespace Houston.P2
         {
             var skin = HoustonUISkin.Load();
             Sprite art = null;
-            bool ending = title == "SIGNAL LOST" || title == "CONTROL SIGNAL LOST";
-            if (skin) art = title == "HOUSTON" ? skin.logo : ending ? skin.GetLabel("End_SignalLost") : null;
+            bool pilotLost = title == "PILOT SIGNAL LOST";
+            bool ending = title == "SIGNAL LOST" || title == "CONTROL SIGNAL LOST" || pilotLost;
+            if (skin) art = title == "HOUSTON" ? skin.logo : pilotLost ? skin.GetLabel("End_ShipLost") : ending ? skin.GetLabel("End_SignalLost") : null;
             titleImage.enabled = art; titleImage.sprite = art;
             titleText.text = art ? "" : title;
             subText.text = art && ending ? "" : art ? sub.Replace("0명 탑승 중 · ", "") : sub;   // 로고·엔딩 이미지에 이미 들어 있는 글은 빼기

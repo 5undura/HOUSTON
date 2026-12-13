@@ -9,7 +9,7 @@ namespace Houston.P2
     /// <summary>
     /// 남쪽 벽 CRT: 관리자 터미널. 노션 SEQ01(탐사선 검색 → 좌표), SEQ04(오류 코드 → 기체 모델 입력 → 해결 방법),
     /// SEQ05(행성 A 최종 탐사 식별 코드 → 결과, 내비에 행성 B).
-    /// 명령: HELP, SEARCH &lt;ID&gt; &lt;NAME&gt;, ERROR &lt;CODE&gt;, SURVEY &lt;CODE&gt;, CLEAR. 명령어 없이 "HX-12 WREN"이나 "SX6543"만 쳐도 찾는다.
+    /// 명령: HELP, SEARCH &lt;ID&gt; &lt;NAME&gt;, ERROR &lt;CODE&gt;, SURVEY &lt;CODE&gt;, RETURN &lt;CODE&gt;, PILOT LOST, CLEAR. 명령어 없이 "HX-12 WREN"이나 "SX6543"만 쳐도 찾는다.
     /// </summary>
     public sealed class P2TerminalScreen : P2ScreenSurface
     {
@@ -77,6 +77,30 @@ namespace Houston.P2
         }
         int blinkPhase;
         bool lastError;
+        // 확정안 ENDING 02: P1·P2는 음성으로만 이어져 있어 조종사가 "기체 잃었다"고 하면 관제가 직접 신호 상실을 기록한다 (P1 SIGNAL LOST? 버튼과 짝)
+        bool confirmLost;
+
+        void Pilot(string q)
+        {
+            if (P2ScreenData.Normalize(q) != P2ScreenData.Normalize("LOST")) { Print("USAGE: PILOT LOST"); lastError = true; return; }
+            if (P2Progress.PilotLost) { Print("PILOT SIGNAL ALREADY LOST."); return; }
+            if (P2Progress.ReturnSignalSent) { Print("PILOT LINK ACTIVE - AUTO RETURN IN PROGRESS."); lastError = true; return; }
+            Print("CONFIRM PILOT SIGNAL LOST?");
+            Print("THIS ENDS THE MISSION.  Y / N");
+            confirmLost = true;
+        }
+
+        void ConfirmLost(string a)
+        {
+            confirmLost = false;
+            if (a == "Y" || a == "YES")
+            {
+                Print("PILOT LINK TERMINATED.");
+                Print("PILOT SIGNAL LOST.");
+                P2Progress.PilotLost = true; P2Progress.Notify();
+            }
+            else Print("CANCELLED.");
+        }
 
         void Submit()
         {
@@ -98,6 +122,7 @@ namespace Houston.P2
                     Print("  ERROR <CODE>         FAULT LOOKUP");
                     Print("  SURVEY <CODE>        PLANET SURVEY RESULT");
                     Print("  RETURN <CODE>        RETURN APPROVAL");
+                    Print("  PILOT LOST           REPORT PILOT SIGNAL LOST");
                     Print("  CLEAR                CLEAR SCREEN");
                     return;
                 case "CLEAR": lines.Clear(); return;
@@ -105,7 +130,9 @@ namespace Houston.P2
                 case "ERROR": Error(rest); return;
                 case "SURVEY": Survey(rest); return;
                 case "RETURN": Return(rest); return;
+                case "PILOT": Pilot(rest); return;
             }
+            if (confirmLost) { ConfirmLost(cmd); return; }
             if (awaiting != null) { FollowUp(cmd); return; }
             // 노션: "터미널에 HX-12 WREN 입력하면 좌표 출력" → 명령어 없이도 받는다
             if (data && P2ScreenData.Find(data.vessels, cmd) != null) { Search(cmd); return; }

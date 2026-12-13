@@ -15,7 +15,7 @@ namespace Houston.P2
         public P2Interactor interactor;
         public P2HealthDriver health;
         public string title = "HOUSTON";
-        public string subtitle = "0명 탑승 중  ·  B-07 지하 관제실";
+        public string subtitle = "B-07 관제실";
         [Tooltip("시작 후 조작 설명을 띄울 시간 (초)")] public float controlsSeconds = 8f;
         public bool showTitle = true;
 
@@ -87,6 +87,7 @@ namespace Houston.P2
 
         void OnProgress()
         {
+            if (P2Progress.PilotLost && !ended) { ended = true; StartCoroutine(PilotLostEnding()); return; }
             if (finalStage || ended || !P2Progress.ReturnSignalSent) return;
             finalStage = true;
             var inf = health && health.infection ? health.infection : FindFirstObjectByType<P2InfectionStatus>();
@@ -115,15 +116,34 @@ namespace Houston.P2
             for (float a = 0f; a < 1f; a += Time.unscaledDeltaTime / 2.5f) { hud.SetCardAlpha(a); yield return null; }
             hud.SetCardAlpha(1f);
             yield return new WaitForSecondsRealtime(2f);
-            hud.ShowCard("", "경고음이 멎었다. 캡슐 안에서 의식이 돌아온다.", "", 1f);
-            yield return new WaitForSecondsRealtime(3.5f);
-            hud.ShowCard("", "P1: \"관제실, 들려? 나 돌아왔어.\"\n\nP2: \"들려. 임무 성공이야.\"", "", 1f);
+            // 2026-12-13 사용자: 덧붙인 설명 문장이 AI 말투 → 확정안 문구만, 무전은 자막처럼 한 줄씩
+            yield return new WaitForSecondsRealtime(1.5f);                       // 암전, 경고음 없이 조용히
+            hud.ShowCard("", "\"관제실, 들려? 나 돌아왔어.\"", "", 1f);
+            yield return new WaitForSecondsRealtime(3f);
+            hud.ShowCard("", "\"들려. 임무 성공이야.\"", "", 1f);
+            yield return new WaitForSecondsRealtime(3f);
+            hud.ShowCard("", "PILOT STATUS: ALIVE\nCONTROL STATUS: STABLE\nMISSION: COMPLETE\nCOLONIZATION DATA: SECURED", "", 1f);
             yield return new WaitForSecondsRealtime(5f);
-            hud.ShowCard("MISSION COMPLETE", "PILOT STATUS: ALIVE\nCONTROL STATUS: STABLE\nMISSION: COMPLETE\nCOLONIZATION DATA: SECURED", "", 1f);
+            hud.ShowCard("", "두 사람은 살아남았고, 인류는 새로운 터전을 찾았다.", "ENDING 01", 1f);
             yield return new WaitForSecondsRealtime(5f);
-            hud.ShowCard("ENDING 01  두 사람의 귀환", "두 사람은 살아남았고, 인류는 새로운 터전을 찾았다.", "", 1f);
+            hud.ShowCard("HOUSTON", "", "R  다시 시작", 1f);   // 크레딧 내용은 팀이 정하면 채움
+        }
+
+        // 확정안 ENDING 02 우주선 소실 (P2 쪽): 업링크 맥박이 일자로 → 긴 신호음 → 엔딩
+        IEnumerator PilotLostEnding()
+        {
+            var hud = P2Hud.Instance;
+            P2Sfx.Play(P2Sfx.Kind.Flatline, 0.7f);
             yield return new WaitForSecondsRealtime(4f);
-            hud.ShowCard("HOUSTON", "THANK YOU FOR PLAYING", "R  다시 시작", 1f);   // 크레딧 내용은 팀이 정하면 채움
+            if (interactor) { interactor.Exit(); interactor.hintOverride = ""; interactor.Locked = true; }
+            if (controller) controller.SetInteractionMode(true);
+            if (health) health.enabled = false;
+            if (progression) progression.SetGrowthEnabled(false);
+            hud.ShowCard("PILOT SIGNAL LOST", "ENDING 02", "", 1f);
+            for (float a = 0f; a < 1f; a += Time.unscaledDeltaTime / 2f) { hud.SetCardAlpha(a); yield return null; }
+            hud.SetCardAlpha(1f);
+            yield return new WaitForSecondsRealtime(2f);
+            hud.ShowCard("PILOT SIGNAL LOST", "ENDING 02", "R  다시 시작", 1f);
         }
 
         void OnCollapsed()
@@ -137,11 +157,11 @@ namespace Houston.P2
         {
             var hud = P2Hud.Instance;
             yield return new WaitForSecondsRealtime(1.5f);
-            hud.ShowCard("CONTROL SIGNAL LOST", "ENDING 03  관제사가 의식을 잃었다. 조종사는 응답 없는 통신 속에 홀로 남는다.", "", 1f);
+            hud.ShowCard("CONTROL SIGNAL LOST", "ENDING 03", "", 1f);
             for (float a = 0f; a < 1f; a += Time.unscaledDeltaTime / 2f) { hud.SetCardAlpha(a); yield return null; }
             hud.SetCardAlpha(1f);
             yield return new WaitForSecondsRealtime(2f);
-            hud.ShowCard("CONTROL SIGNAL LOST", "ENDING 03  관제사가 의식을 잃었다. 조종사는 응답 없는 통신 속에 홀로 남는다.", "R  다시 시작", 1f);
+            hud.ShowCard("CONTROL SIGNAL LOST", "ENDING 03", "R  다시 시작", 1f);
         }
     }
 }

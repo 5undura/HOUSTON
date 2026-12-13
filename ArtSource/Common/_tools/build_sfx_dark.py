@@ -183,6 +183,13 @@ def fluo_tick():    # 형광등 깜빡임: 12/13 "깜빡일 때마다 마림바 
 
 
 # ---------- 반복음 ----------
+def flatline():     # 조종사 신호 끊김 (P2 터미널 PILOT LOST): 낮은 음 하나가 일정하게 이어지다 천천히 사라짐
+    t = t_(4.0)
+    z = np.sin(2 * math.pi * 196 * t) + 0.2 * np.sin(2 * math.pi * 392 * t)
+    z *= np.clip(t / 0.08, 0, 1) * np.clip((4.0 - t) / 1.5, 0, 1)
+    return biquad(z, "lp", 900)
+
+
 def hum():          # 관제실 배경 (소름 버전): 서로 어긋난 저음이 느리게 맥놀이, 환풍구에서 숨 쉬는 듯한 바람,
                     # 멀리서 철판 긁는 소리, 벽 너머 세 번 두드림, 귀울림 같은 가는 고음. 24초 반복이라 패턴이 잘 안 들킴
     sec = 24
@@ -246,7 +253,7 @@ if __name__ == "__main__":
     save("SFX_Key", key(), 0.5); save("SFX_Enter", enter(), 0.6); save("SFX_Error", error(), 0.75)
     save("SFX_Beep", beep(), 0.55); save("SFX_Click", click(), 0.6); save("SFX_Press", press(), 0.7)
     save("SFX_Lever", lever(), 0.9); save("SFX_Pill", pill(), 0.5); save("SFX_Paper", paper(), 0.45)
-    save("SFX_Focus", focus(), 0.5); save("SFX_Swivel", swivel(), 0.55)
+    save("SFX_Focus", focus(), 0.5); save("SFX_Swivel", swivel(), 0.55); save("SFX_Flatline", flatline(), 0.5)
     save("SFX_Hum", hum(), 0.7, loop=True); save("SFX_P1_Alarm_Loop", alarm(), 0.7, loop=True)
     save("SFX_P1_Engine_Loop", engine(), 0.8, loop=True); save("SFX_P1_Announce_Loop", announce(), 0.6, loop=True)
     save("SFX_FluoTick", fluo_tick(), 0.6)   # 맨 끝: 앞 소리들의 난수 순서를 안 바꾸게

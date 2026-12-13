@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 
 namespace Houston.P2
@@ -8,7 +8,7 @@ namespace Houston.P2
     /// </summary>
     public sealed class P2Sfx : MonoBehaviour
     {
-        public enum Kind { Key, Enter, Error, Beep, Lever, Pill, Paper, Focus, Click, Hum, Swivel, Press }
+        public enum Kind { Key, Enter, Error, Beep, Lever, Pill, Paper, Focus, Click, Hum, Swivel, Press, Flatline }
 
         [System.Serializable] public struct Override { public Kind kind; public AudioClip clip; }
         public Override[] clipOverrides;

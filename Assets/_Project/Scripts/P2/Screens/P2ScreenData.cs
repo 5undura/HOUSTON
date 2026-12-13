@@ -86,10 +86,11 @@ namespace Houston.P2
         public static bool FuelFaultSeen;      // ERROR SX3852 조회
         public static bool ReturnAuthorized;   // RETURN RT-2751
         public static bool ReturnSignalSent;   // 업링크 레버로 귀환 신호 전송
+        public static bool PilotLost;          // 터미널 PILOT LOST (조종사가 무전으로 기체를 잃었다고 알림 → 엔딩 02)
         public static event System.Action Changed;
         public static void Notify() => Changed?.Invoke();
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() { Surveys = 0; FuelFaultSeen = ReturnAuthorized = ReturnSignalSent = false; Changed = null; }
+        static void ResetStatics() { Surveys = 0; FuelFaultSeen = ReturnAuthorized = ReturnSignalSent = PilotLost = false; Changed = null; }
     }
 }

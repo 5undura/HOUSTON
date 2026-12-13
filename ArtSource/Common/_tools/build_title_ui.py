@@ -140,7 +140,7 @@ def card(cap_path, title, role, desc, name, hover=False):
 LABELS = {   # 메뉴 글씨 (이미지). key → (글자, 크기, 굵게)
     "Continue": ("계속하기", 40, True), "ToTitle": ("시작 화면으로", 40, True), "Quit": ("종료", 40, True),
     "Volume": ("볼륨", 34, False), "Mouse": ("마우스 감도", 34, False), "Motion": ("화면 흔들림 줄이기", 34, False),
-    "Paused": ("일시정지", 72, True), "Note": ("두 사람은 서로의 화면을 보지 말고, 목소리로만 소통하세요.", 30, False),
+    "Paused": ("일시정지", 72, True), "Note": ("서로의 화면은 보지 않고, 목소리로만.", 30, False),
 }
 
 
@@ -156,10 +156,11 @@ def labels():
 
 
 ENDINGS = {   # 엔딩 화면 제목 (이미지). key → (제목, 엔딩 번호, 한 줄, 색)
-    "End_Return": ("EARTH RETURN", "ENDING 01", "중력 도움으로 궤도에 올라섰다. 지구로 돌아간다.", PH),
-    "End_ShipLost": ("SHIP LOST", "ENDING 02", "귀환 분사 중 전력 과부하. 탐사선의 신호가 끊겼다.", (255, 120, 90)),
-    "End_ControlLost": ("CONTROL LOST", "ENDING 03", "관제가 더 이상 응답하지 않는다. 우주에 홀로 남았다.", (255, 176, 80)),
-    "End_SignalLost": ("SIGNAL LOST", "ENDING 03", "관제사가 의식을 잃었다. 조종사는 응답 없는 통신 속에 홀로 남는다.", (255, 120, 90)),
+    # 2026-12-13: 사용자 "우주선 소실 같은 말 실제로 안 씀, 지워" → 한글 줄 없이 번호 + 영문 제목만
+    "End_Return": ("EARTH RETURN", "ENDING 01", "", PH),
+    "End_ShipLost": ("SHIP LOST", "ENDING 02", "", (255, 120, 90)),
+    "End_ControlLost": ("CONTROL LOST", "ENDING 03", "", (255, 176, 80)),
+    "End_SignalLost": ("SIGNAL LOST", "ENDING 03", "", (255, 120, 90)),
 }
 
 
