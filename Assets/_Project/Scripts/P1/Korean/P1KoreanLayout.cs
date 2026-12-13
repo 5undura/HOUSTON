@@ -205,6 +205,12 @@ namespace Houston.P1
 
         static void Repair(string[] src, List<string> o, Func<string, string> tr)
         {
+            if (src[0] == "PANEL R-3  POWER OFF")   // 전원부터 켜야 배선이 된다 (플레이 테스트: 전원 버튼을 몰라 배선이 안 됨)
+            {
+                o.Add("R-3 전원 꺼짐"); o.Add("");
+                o.Add("왼쪽 위 초록 버튼"); o.Add("먼저 누르세요");
+                return;
+            }
             var wires = new List<string>();
             foreach (var l in src)
             {
