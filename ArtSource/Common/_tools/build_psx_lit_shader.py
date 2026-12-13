@@ -104,6 +104,13 @@ sh = must_sub(r'(_WorkflowMode\("WorkflowMode", Float\) = 1\.0)',
               r'\1\n        [Toggle(HOUSTON_NO_AFFINE)] _PSXNoAffine("PSX: No Affine", Float) = 0', sh)
 sh = must_sub(r"(#pragma fragment LitPassFragment)",
               r"\1\n            #pragma shader_feature_local_fragment _ HOUSTON_NO_AFFINE", sh)
+# 2026-12-12 벽에 딱 붙은 포스터·데칼·종이가 깜빡이는 것(z-fighting) 막기: 재질별 깊이 당김 (음수 = 카메라 쪽으로)
+# 그림자 패스는 빼고, 깊이 미리 그리기(DepthOnly/DepthNormals)와 본 패스에 같은 값을 줘야 사라지지 않는다
+sh = must_sub(r'(\[Toggle\(HOUSTON_NO_AFFINE\)\] _PSXNoAffine\("PSX: No Affine", Float\) = 0)',
+              r'\1\n        _PSXDepthBias("PSX: Depth Bias (decals on walls)", Float) = 0', sh)
+for pass_name in ("ForwardLit", "GBuffer", "DepthOnly", "DepthNormals"):
+    i = sh.index('Name "' + pass_name + '"'); j = sh.index("Cull[_Cull]", i)
+    sh = sh[:j] + "Cull[_Cull]\n            Offset [_PSXDepthBias], [_PSXDepthBias]" + sh[j + len("Cull[_Cull]"):]
 for f in ("PSXLitForwardPass", "PSXDepthOnlyPass", "PSXLitDepthNormalsPass"):
     if f + ".hlsl" not in sh:
         sys.exit("셰이더에 include 교체 실패: " + f)

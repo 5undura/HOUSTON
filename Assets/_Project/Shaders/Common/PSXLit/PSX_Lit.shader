@@ -6,6 +6,7 @@ Shader "HOUSTON/PSX Lit"
         // Specular vs Metallic workflow
         _WorkflowMode("WorkflowMode", Float) = 1.0
         [Toggle(HOUSTON_NO_AFFINE)] _PSXNoAffine("PSX: No Affine", Float) = 0
+        _PSXDepthBias("PSX: Depth Bias (decals on walls)", Float) = 0
 
         [MainTexture] _BaseMap("Albedo", 2D) = "white" {}
         [MainColor] _BaseColor("Color", Color) = (1,1,1,1)
@@ -110,6 +111,7 @@ Shader "HOUSTON/PSX Lit"
             Blend[_SrcBlend][_DstBlend], [_SrcBlendAlpha][_DstBlendAlpha]
             ZWrite[_ZWrite]
             Cull[_Cull]
+            Offset [_PSXDepthBias], [_PSXDepthBias]
             AlphaToMask[_AlphaToMask]
 
             HLSLPROGRAM
@@ -258,6 +260,7 @@ Shader "HOUSTON/PSX Lit"
             ZWrite[_ZWrite]
             ZTest LEqual
             Cull[_Cull]
+            Offset [_PSXDepthBias], [_PSXDepthBias]
 
             HLSLPROGRAM
             #pragma target 4.5
@@ -347,6 +350,7 @@ Shader "HOUSTON/PSX Lit"
             ZWrite On
             ColorMask R
             Cull[_Cull]
+            Offset [_PSXDepthBias], [_PSXDepthBias]
 
             HLSLPROGRAM
             #pragma target 2.0
@@ -391,6 +395,7 @@ Shader "HOUSTON/PSX Lit"
             // Render State Commands
             ZWrite On
             Cull[_Cull]
+            Offset [_PSXDepthBias], [_PSXDepthBias]
 
             HLSLPROGRAM
             #pragma target 2.0

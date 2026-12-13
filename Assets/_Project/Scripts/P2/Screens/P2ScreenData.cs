@@ -15,11 +15,21 @@ namespace Houston.P2
             [Tooltip("입력과 비교할 글자 (대소문자·공백 무시). 예: HX-12 WREN, SX6543")]
             public string key;
             [TextArea(2, 8)] public string response;
+            [Tooltip("이어서 물어볼 게 있을 때(노션 SEQ04: 오류 코드 → 기체 모델 입력) 두 번째 답. 비워 두면 묻지 않는다")]
+            [TextArea(2, 8)] public string followUpResponse;
+            [Tooltip("두 번째로 입력해야 하는 값 (SEQ04: 기체 모델). 비워 두면 어떤 입력이든 받는다")]
+            public string followUpKey;
         }
 
         [Header("관리자 터미널 (SEQ01 검색, SEQ04 오류 코드)")]
         public Entry[] vessels;
         public Entry[] errors;
+
+        [Header("관리자 터미널 (SEQ05 행성 A 최종 탐사 식별 코드)")]
+        [Tooltip("P1 정밀 탐사에서 나오는 식별 코드. 비워 두면 SURVEY 뒤 어떤 입력이든 받는다")]
+        public string surveyCode;
+        [TextArea(2, 8)] public string surveyResult =
+            "PLANET A SURVEY RESULT\nSOME CONDITIONS MET\nHABITABILITY: UNSUITABLE\nNEXT TARGET: PLANET B\n> CHECK ROUTE NAVIGATION";
 
         [Header("항로 내비게이션 (SEQ03 좌표 입력, SEQ05 경로 새로고침)")]
         [Tooltip("P1 현재 좌표. 비워 두면 어떤 입력이든 받는다")]
@@ -32,6 +42,8 @@ namespace Houston.P2
         public string driftedCoordinate;
         [Tooltip("경로 새로고침 뒤 P1에게 알려 줄 새 좌표")]
         public string revisedCoordinate;
+        [Tooltip("SEQ05 탐사 결과 뒤 내비에 뜨는 다음 목적지(행성 B) 좌표")]
+        public string nextDestinationCoordinate;
 
         public static string Normalize(string s) =>
             string.IsNullOrEmpty(s) ? "" : s.Trim().ToUpperInvariant().Replace(" ", "").Replace("-", "");

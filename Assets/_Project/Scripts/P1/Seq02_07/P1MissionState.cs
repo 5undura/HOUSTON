@@ -35,6 +35,12 @@ namespace Houston.P1
         private string sector = "--";
         private float remaining, elapsed;
         private bool restoredA;
+        // Notion SEQ02~04: arrows set the nose direction, MOVE flies forward, coordinates update live.
+        public const float TurnSeconds = .5f, MoveSeconds = 1.4f;
+        private float turnRemaining;
+        private float startX, startY;
+        // Notion SEQ05: planet A survey sites, surface scan, 10 s precision scan.
+        private int lastScanSite = -1;
 
         public P1MissionState(P1Scenario scenario = null)
         {
@@ -57,24 +63,77 @@ namespace Houston.P1
         public bool SyncArmed { get; private set; }
         public bool Committed { get; private set; }
         public int Overloads { get; private set; }
-        public bool Moving => remaining > 0;
+        public bool Moving => remaining > 0 || turnRemaining > 0;
         public bool InFlight => Stage == P1Stage.FlightToA || Stage == P1Stage.CourseCorrection;
+        public bool CanSteer => InFlight || Stage == P1Stage.SurveyA;
+        public P1Direction Heading { get; private set; } = P1Direction.North;
+        public bool PrecisionDone => LoggedA;
+        public float PrecisionHold { get; private set; }
+        public int CurrentSite
+        {
+            get
+            {
+                if (Stage != P1Stage.SurveyA || Moving || scenario.planetASites == null) return -1;
+                for (int i = 0; i < scenario.planetASites.Length; i++)
+                    if (scenario.planetASites[i] != null && scenario.planetASites[i].column == col && scenario.planetASites[i].row == row) return i;
+                return -1;
+            }
+        }
+        public P1SurveySite Site(int i) => scenario.planetASites != null && i >= 0 && i < scenario.planetASites.Length ? scenario.planetASites[i] : null;
+        // Live coordinate panel (Notion: "움직일 때마다 좌표가 실시간으로 바뀜")
+        public string Coordinates
+        {
+            get
+            {
+                float x = Stage == P1Stage.FlightToA ? beltX : col, y = Stage == P1Stage.FlightToA ? beltY : row;
+                if (remaining > 0)
+                {
+                    float t = 1f - remaining / MoveSeconds;
+                    x = startX + (pendingX - startX) * t; y = startY + (pendingY - startY) * t;
+                }
+                return $"X {x:00.0}  Y {y:00.0}  HDG {Heading.ToString().Substring(0, 1)}";
+            }
+        }
         public bool InSurvey => Stage == P1Stage.SurveyA || Stage == P1Stage.SurveyB;
         public bool PowerLost => scenario.outageAfterFirstScan && Stage == P1Stage.SurveyA && LoggedA && !restoredA;
         public int SyncCount => Math.Max(0, (int)Math.Ceiling(scenario.countdownSeconds - elapsed));
         public string Position => Stage == P1Stage.FlightToA ? $"{sector} / BELT ({beltX},{beltY})" : sector;
-        public string FlightStatus => Outage ? "POWER CUT" : Moving ? "MOVING" : InFlight ? "READY" : "LOCKED";
+        public string FlightStatus => Outage ? "POWER CUT" : turnRemaining > 0 ? "TURNING" : Moving ? "MOVING" : CanSteer ? "READY" : "LOCKED";
         public string Fault => Stage == P1Stage.Diagnosis ? "SEE PANEL R-3" : Outage ? "SX6543" : PowerLost ? "POWER LOST" :
             Stage == P1Stage.Emergency ? "PWR-07 / PR-20" : "--";
         public string Lamp => scenario.redFaultLamp ? "RED" : "AMBER";
-        public string SurveyLog => (LoggedA ? "A: " + scenario.ke442b.Reading : "A: --") + "\n" +
-            (LoggedB ? $"B: {scenario.PlanetB.Reading} / {scenario.approachKms} km/s" : "B: --");
+        public string SurveyLog
+        {
+            get
+            {
+                if (Stage == P1Stage.SurveyA || (LoggedA && !LoggedB && Stage == P1Stage.CourseCorrection)) return SurveyALog;
+                return (LoggedA ? "A: ID " + Pending(scenario.surveyCode) : "A: --") + "\n" +
+                    (LoggedB ? $"B: {scenario.PlanetB.Reading} / {scenario.approachKms} km/s" : "B: --");
+            }
+        }
+        static string Pending(string v) => string.IsNullOrWhiteSpace(v) ? "[DATA PENDING]" : v;
+        // Notion SEQ05 monitor format: PLANET SURFACE SCAN / SECTOR / GRAVITY / TEMPERATURE / RADIATION / SURFACE
+        private string SurveyALog
+        {
+            get
+            {
+                if (LoggedA)
+                    return "PRECISION SCAN COMPLETE\nPLANET A FINAL DATA\nID CODE : " + Pending(scenario.surveyCode) + "\nRELAY TO CONTROL";
+                if (PrecisionHold > 0)
+                    return $"PRECISION SCAN\n{PrecisionHold:0} / {scenario.precisionHoldSeconds:0} s\nHOLD SCAN";
+                var site = Site(lastScanSite);
+                if (site == null || lastScanSite != CurrentSite) return "PLANET SURFACE SCAN\nNO DATA";
+                return "PLANET SURFACE SCAN\nSECTOR : " + Pending(site.sector) + "\nGRAVITY : " + Pending(site.gravity) +
+                    "\nTEMPERATURE : " + Pending(site.temperature) + "\nRADIATION : " + Pending(site.radiation) +
+                    "\nSURFACE : " + Pending(site.surface) + "\nSCAN COMPLETE.";
+            }
+        }
         public string Prompt
         {
             get
             {
                 if (Outage) return KnobStepOneDone ? "KNOB STEP 2 - RESTART TO CONFIRM" : "KNOB STEP 1 - RESTART TO CONFIRM";
-                if (Stage == P1Stage.SurveyA && LoggedA && !PowerLost) return "HABITABILITY A-D (1-4)";
+                if (Stage == P1Stage.SurveyA) return CurrentSite >= 0 ? "PHOTO, SCAN, HOLD SCAN 10 S FOR PRECISION" : "FLY TO A SURVEY SITE";
                 if (Stage == P1Stage.SurveyB) return PlotFields[plotStep];
                 if (Stage == P1Stage.Emergency) return Committed ? "CONFIRM P2 LEVER READY" : "COMMIT LOADS";
                 return "";
@@ -120,9 +179,15 @@ namespace Houston.P1
                     break;
                 case P1Stage.SurveyA:
                 case P1Stage.SurveyB:
-                    if (!HasPhoto || !Scanned) { Message = "PHOTO AND SCAN REQUIRED"; return; }
+                    if (Stage == P1Stage.SurveyB && (!HasPhoto || !Scanned)) { Message = "PHOTO AND SCAN REQUIRED"; return; }
                     if (PowerLost) { Message = "POWER LOST - DIAGNOSE AND RESTART"; return; }
                     if (Stage == P1Stage.SurveyA)
+                    {
+                        // Notion SEQ05: P2 enters the ID code in the admin terminal; the pilot enters nothing here.
+                        Message = "NO INPUT NEEDED - HOLD SCAN AT THE SITE CONTROL SELECTED";
+                        return;
+                    }
+                    if (false)
                     {
                         int grade = scenario.ke442b.Grade;
                         if (value != grade.ToString() && value != ((char)('A' + grade - 1)).ToString())
@@ -330,8 +395,18 @@ namespace Houston.P1
                 }
                 return Belt[8 - y][x - 1] == '#';
             }
+            if (Stage == P1Stage.SurveyA) return !InSurveyZone(x, y);
             // Debris blocks the D-4 / E-4 edge in either direction, not either planet's cell.
             return y == 4 && row == 4 && ((x == 5 && col == 4) || (x == 4 && col == 5));
+        }
+
+        private bool InSurveyZone(int x, int y)
+        {
+            if (x == 5 && y == 4) return true;   // arrival orbit E-4
+            if (scenario.planetASites != null)
+                foreach (var site in scenario.planetASites)
+                    if (site != null && site.column == x && site.row == y) return true;
+            return false;
         }
 
         private void Neighbor(P1Direction dir, out int x, out int y)
@@ -349,7 +424,7 @@ namespace Houston.P1
 
         public string Radar()
         {
-            if (!InFlight) return "--";
+            if (!CanSteer) return "--";
             var hits = new List<string>();
             foreach (P1Direction dir in Enum.GetValues(typeof(P1Direction)))
             {
@@ -359,9 +434,27 @@ namespace Houston.P1
             return hits.Count == 0 ? "CLEAR" : string.Join(" / ", hits);
         }
 
+        // Notion: the four arrows turn the nose; they do not move the ship.
+        public void Turn(P1Direction dir)
+        {
+            if (Stage == P1Stage.SurveyA && LoggedA) { LeavePlanetA(); return; }   // leaving for planet B
+            if (!CanSteer) { Message = "FLIGHT CONTROLS LOCKED"; return; }
+            if (Moving) return;
+            if (Outage) { Message = "MAIN POWER CUTOFF - FAULT SX6543"; return; }
+            if (dir == Heading) { Message = "HEADING " + dir.ToString().ToUpperInvariant(); return; }
+            Heading = dir;
+            turnRemaining = TurnSeconds;
+            Message = "TURNING " + dir.ToString().ToUpperInvariant();
+        }
+
+        // MOVE: fly forward along the current heading.
+        public void Thrust() => Move(Heading);
+
         public void Move(P1Direction dir)
         {
-            if (!InFlight || Moving) return;
+            if (Stage == P1Stage.SurveyA && LoggedA) { LeavePlanetA(); return; }   // leaving for planet B
+            if (!CanSteer) { Message = "FLIGHT CONTROLS LOCKED"; return; }
+            if (Moving) return;
             if (Outage) { Message = "MAIN POWER CUTOFF - FAULT SX6543"; return; }
             Neighbor(dir, out int x, out int y);
             if (Blocked(x,y))
@@ -374,8 +467,10 @@ namespace Houston.P1
                 else Message = "PROXIMITY ALERT - HOLD POSITION";
                 return;
             }
+            startX = Stage == P1Stage.FlightToA ? beltX : col;
+            startY = Stage == P1Stage.FlightToA ? beltY : row;
             pendingX = x; pendingY = y;
-            remaining = .75f;
+            remaining = MoveSeconds;
             Message = "IN TRANSIT";
         }
 
@@ -389,21 +484,61 @@ namespace Houston.P1
         public void Scan()
         {
             if (!InSurvey || PowerLost) return;
-            Scanned = true;
             if (Stage == P1Stage.SurveyA)
             {
-                LoggedA = true;
-                Message = PowerLost ? "SCAN SAVED - POWER LOST - READ SYSTEM PC" : "SAMPLE LOGGED";
+                if (LoggedA) return;
+                if (CurrentSite < 0) { Message = "NO SURVEY SITE - FLY TO SITE COORDINATES"; return; }
+                Scanned = true;
+                lastScanSite = CurrentSite;
+                Message = "SURFACE SCAN COMPLETE - REPORT IMAGE AND DATA";
+                return;
             }
-            else { LoggedB = true; Message = "REPORT SAMPLE AND APPROACH SPEED"; }
+            Scanned = true;
+            LoggedB = true; Message = "REPORT SAMPLE AND APPROACH SPEED";
+        }
+
+        // Notion SEQ05: hold SCAN for 10 s at the site control selected.
+        public void SetPrecisionHold(float seconds)
+        {
+            PrecisionHold = Stage == P1Stage.SurveyA && !LoggedA && CurrentSite >= 0 ? Math.Max(0, seconds) : 0;
+        }
+
+        public void PrecisionScan()
+        {
+            PrecisionHold = 0;
+            if (Stage != P1Stage.SurveyA || LoggedA) return;
+            int site = CurrentSite;
+            if (site < 0) { Message = "NO SURVEY SITE - FLY TO SITE COORDINATES"; return; }
+            if (!HasPhoto) { Message = "TAKE A SITE PHOTO FIRST"; return; }
+            if (scenario.precisionSite >= 0 && site != scenario.precisionSite)
+            { Message = "PRECISION SCAN FAILED - SITE NOT SUITABLE"; return; }
+            LoggedA = true;
+            Message = "PRECISION SCAN COMPLETE - RELAY ID CODE TO CONTROL";
+        }
+
+        // After the ID code is relayed, the pilot leaves for planet B (old SEQ05 route drift still follows).
+        public void LeavePlanetA()
+        {
+            if (Stage != P1Stage.SurveyA || !LoggedA) return;
+            Stage = P1Stage.CourseCorrection;
+            SetSector(4, scenario.driftToD5InsteadOfD4 ? 5 : 4);
+            Message = "DRIFT - CHECK DEBRIS AND REQUEST REVISED ROUTE";
+            Scanned = HasPhoto = false;
         }
 
         public bool Tick(float seconds)
         {
+            if (turnRemaining > 0)
+            {
+                turnRemaining = Math.Max(0, turnRemaining - seconds);
+                if (turnRemaining > 0) return false;
+                Message = "HEADING " + Heading.ToString().ToUpperInvariant();
+                return true;
+            }
             if (Moving)
             {
                 remaining = Math.Max(0, remaining - seconds);
-                if (Moving) return false;
+                if (Moving) return true;   // live coordinates
                 if (Stage == P1Stage.FlightToA)
                 {
                     beltX = pendingX; beltY = pendingY;
@@ -420,8 +555,11 @@ namespace Houston.P1
                 {
                     SetSector(pendingX, pendingY);
                     if (col == 6 && row == 5) Stage = P1Stage.SurveyB;
+                    if (Stage == P1Stage.SurveyA) { Scanned = HasPhoto = false; lastScanSite = -1; }
                 }
-                Message = InSurvey ? "ORBIT ACQUIRED - PHOTO AND SCAN" : "THRUST COMPLETE";
+                Message = Stage == P1Stage.SurveyA
+                    ? (CurrentSite >= 0 ? $"SURVEY SITE {CurrentSite + 1:00} - PHOTO AND SCAN" : "PLANET A IN RANGE - FLY TO SURVEY SITES")
+                    : InSurvey ? "ORBIT ACQUIRED - PHOTO AND SCAN" : "THRUST COMPLETE";
                 if (InSurvey) ErrorRead = false;
                 return true;
             }
