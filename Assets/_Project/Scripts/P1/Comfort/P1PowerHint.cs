@@ -6,9 +6,8 @@ using UnityEngine.SceneManagement;
 namespace Houston.P1
 {
     /// <summary>
-    /// 수리 패널의 초록 전원 버튼을 처음 보는 사람도 알아보게 한다.
-    /// - 전원을 켜야 하는 동안 버튼이 초록으로 깜빡이고 둘레를 비춘다.
-    /// - 전원이 꺼진 채 배선 단자를 누르면 오류음과 함께 버튼이 크게 번쩍인다.
+    /// 수리 패널 전원 버튼의 불. 꺼져 있다가 누르면 초록 불이 은은하게 들어와 켜진 것을 알 수 있다.
+    /// 전원이 꺼진 채 배선 단자를 누르면 오류음이 난다. 정전이면 불도 꺼진다.
     /// 버튼 옆 POWER 글자는 P1PanelText 그림에, 화면 안내 문구는 P1KoreanLayout에 있다.
     /// 퍼즐 규칙은 바꾸지 않는다. 실행 중에만 붙는다.
     /// </summary>
@@ -25,7 +24,9 @@ namespace Houston.P1
         MaterialPropertyBlock block;
         Material material;
         Camera cam;
-        float alarm;
+        float level;
+
+        public float glow = 0.42f, lampIntensity = 0.025f;
 
         bool Waiting => mission.State != null && mission.State.Stage == P1Stage.Diagnosis && !mission.State.PanelPowered;
 
@@ -71,30 +72,27 @@ namespace Houston.P1
 
             lamp = new GameObject("PowerHintLight").AddComponent<Light>();
             lamp.transform.SetParent(transform, false);
-            lamp.type = LightType.Point; lamp.color = Green; lamp.range = 0.45f; lamp.intensity = 0f; lamp.shadows = LightShadows.None;
+            lamp.type = LightType.Point; lamp.color = Green; lamp.range = 0.17f; lamp.intensity = 0f; lamp.shadows = LightShadows.None;
             lamp.transform.position = button.position + (cam.transform.position - button.position).normalized * 0.12f;
         }
 
         void Refused()
         {
             if (!Waiting) return;
-            alarm = 1f;
             P2.P2Sfx.Play(P2.P2Sfx.Kind.Error, 0.6f);
         }
 
         void LateUpdate()
         {
-            alarm = Mathf.MoveTowards(alarm, 0f, Time.unscaledDeltaTime / 1.2f);
-            bool on = Waiting;
-            overlay.enabled = on;
-            if (!on) { lamp.intensity = 0f; return; }
-            float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * (alarm > 0f ? 16f : 3.6f));
-            float level = Mathf.Lerp(0.15f, alarm > 0f ? 1f : 0.75f, pulse);
-            var c = Green; c.a = level;
+            bool on = mission.State != null && mission.State.PanelPowered && !mission.State.Outage;
+            level = Mathf.MoveTowards(level, on ? 1f : 0f, Time.unscaledDeltaTime * 5f);
+            overlay.enabled = level > 0.01f;
+            lamp.intensity = lampIntensity * level;
+            if (!overlay.enabled) return;
+            var c = Green; c.a = glow * level;
             block.SetColor(ColorId, c);
             overlay.SetPropertyBlock(block);
             overlay.transform.position = button.position + (cam.transform.position - button.position).normalized * 0.004f;
-            lamp.intensity = level * 0.35f;
         }
 
         void OnDestroy() { if (material) Destroy(material); }
