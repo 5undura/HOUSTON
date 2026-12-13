@@ -107,6 +107,9 @@ GLYPH = {
     "8": "111.101.111.101.111", "9": "111.101.111.001.111", "C": "111.100.100.100.111", "E": "111.100.110.100.111",
     "N": "10001.11001.10101.10011.10001", "W": "10001.10001.10101.11011.10001", "S": "1111.1000.1111.0001.1111",
     "A": "010.101.111.101.101", "G": "1111.1000.1011.1001.1111", "O": "1111.1001.1001.1001.1111", "T": "111.010.010.010.010", "U": "101.101.101.101.111",
+    "B": "1110.1001.1110.1001.1110", "D": "1110.1001.1001.1001.1110", "F": "111.100.110.100.100", "I": "111.010.010.010.111",
+    "M": "10001.11011.10101.10001.10001", "P": "1110.1001.1110.1000.1000", "R": "1110.1001.1110.1010.1001",
+    "V": "101.101.101.101.010", "Y": "101.101.010.010.010", "-": "00.00.11.00.00",
 }
 
 
@@ -173,11 +176,87 @@ def move_atlas(a, o):
     return b
 
 
+PAINT = (216, 199, 165)
+
+
+def relight(a, o, rect, cov, paint=PAINT, thr=14, at=None):
+    """어두운 판에 밝은 글자: 흐린 글자를 둘레 바탕으로 메우고, 원래 글자가 있던 가운데에 cov(0~1 그림)를 찍는다."""
+    x0, y0, x1, y1 = rect; P = 14                                             # 둘레까지 봐야 바탕색을 안다
+    X0, Y0, X1, Y1 = max(0, x0 - P), max(0, y0 - P), min(512, x1 + P), min(512, y1 + P)
+    R = o[Y0:Y1, X0:X1].astype(float); h, w = R.shape[:2]; L = blur(R.mean(2), .8)
+    inside = np.zeros((h, w)); inside[y0 - Y0:y1 - Y0, x0 - X0:x1 - X0] = 1
+    ref = np.percentile(L[inside > 0], 35); m = (L > ref + thr) * inside
+    ys, xs = np.nonzero(m); cy, cx = (np.percentile(ys, 2) + np.percentile(ys, 98)) / 2, (np.percentile(xs, 2) + np.percentile(xs, 98)) / 2
+    if at: cx, cy = at[0] - X0, at[1] - Y0
+    for _ in range(3):
+        p = np.pad(m, 1); m = np.maximum.reduce([p[1:-1, 1:-1], p[:-2, 1:-1], p[2:, 1:-1], p[1:-1, :-2], p[1:-1, 2:]])
+    m = m * inside; k = (1 - m) * inside
+    wgt = blur(k, 3.5)[..., None]; med = np.median(R[k > 0], axis=0)
+    plain = blur(R * k[..., None], 3.5) / np.maximum(wgt, 1e-3); t = np.clip(wgt * 5, 0, 1); plain = plain * t + med * (1 - t)
+    hf = np.clip((R - blur(R, 2.0))[k > 0], -9, 9); rng = np.random.default_rng(x0 * 7 + y0)
+    grain = blur(hf[rng.integers(0, len(hf), (h, w))], .6) * 1.3
+    f = np.clip(blur(m, .9), 0, 1)[..., None] * inside[..., None]; base = R * (1 - f) + (plain + grain) * f
+    gh, gw = cov.shape; oy, ox = int(round(cy - gh / 2)), int(round(cx - gw / 2)); oy, ox = max(0, oy), max(0, ox)
+    c = np.zeros((h, w)); c[oy:oy + gh, ox:ox + gw] = cov[:h - oy, :w - ox]
+    halo = np.clip(blur(c, 2.0) * .4, 0, .25)[..., None]; c = c[..., None] * .94
+    col = np.array(paint, float) + grain * 1.6 + blur(rng.standard_normal((h, w)), 3)[..., None] * 60
+    out = quant(base * (1 - halo) * (1 - c) + col * c, X0, Y0)
+    ch = ((f + c + halo) > .02); cur = a[Y0:Y1, X0:X1].astype(float); a[Y0:Y1, X0:X1] = np.where(ch, out, cur)
+
+
+def icon(w, h, on, off):
+    """사각형으로 된 그림 (흰 부분 on, 파낸 부분 off; 칸 안의 0~1 위치)"""
+    K = 8; g = np.zeros((h * K, w * K))
+    for v, rs in ((1., on), (0., off)):
+        for x0, y0, x1, y1 in rs: g[int(y0 * h * K):int(y1 * h * K), int(x0 * w * K):int(x1 * w * K)] = v
+    c = np.asarray(Image.fromarray((blur(g, .7 * K) * 255).astype(np.uint8)).resize((w, h), Image.BOX), float) / 255
+    return np.clip((c - .22) / .6, 0, 1)
+
+
+def off_plate(a, o):
+    """스위치 판의 OFF: 번진 글자가 판 아래 그늘과 한 덩어리라, 위쪽 ON 자리의 깨끗한 판을 옮겨 깔고 다시 찍는다."""
+    x0, y0, x1, y1 = 258, 444, 302, 470; h, w = y1 - y0, x1 - x0
+    top = o[412:418, x0:x1].astype(float); flat = np.repeat(top.mean(0, keepdims=True), h, 0); flat = blur(flat, 3)
+    rng = np.random.default_rng(9); hf = (top - blur(top, 1.5)).reshape(-1, 3); grain = blur(hf[rng.integers(0, len(hf), (h, w))], .6) * 1.5
+    m = np.zeros((h, w)); m[3:-2, 2:-2] = 1; m = np.clip(blur(m, 1.4), 0, 1)[..., None]
+    base = o[y0:y1, x0:x1].astype(float) * (1 - m) + (flat * .92 + grain) * m
+    g = word("OFF", 2.8, 3.5); gh, gw = g.shape; c = np.zeros((h, w)); oy, ox = (h - gh) // 2, (w - gw) // 2
+    c[oy:oy + gh, ox:ox + gw] = g; c = c[..., None] * .94
+    a[y0:y1, x0:x1] = quant(base * (1 - c) + (np.array([44, 36, 30.]) + grain) * c, x0, y0)
+
+
+def labels(n, a, o):
+    """나머지 글자 전부 (2·3·4번 패널과 1번의 NAV·POSITION)"""
+    B = boxes()[n]
+    if n == "T_P1_NavConsole_01":
+        relight(a, o, B[0], word("NAV", 3.5, 4)); relight(a, o, B[1], word("POSITION", 3.4, 4))
+    if n == "T_P1_CameraPanel_01":
+        relight(a, o, B[0], word("CAM", 3.5, 4)); relight(a, o, B[1], word("SCAN", 3.3, 4))
+        W = (236, 230, 216)
+        relight(a, o, (396, 195, 436, 221), icon(64, 32, [(.30, .30, .70, .80), (.37, .16, .51, .32)], [(.43, .42, .57, .68)]), W, 40, (416, 208))
+        relight(a, o, (462, 195, 498, 222), icon(64, 32, [(.33, .16, .67, .28), (.38, .36, .62, .86)], [(.455, .44, .485, .76), (.515, .44, .545, .76)]), W, 40, (480, 208))
+    if n == "T_P1_SystemPC_01":
+        relight(a, o, B[0], word("PWR", 3.2, 4), at=(362, 31))                  # 아래 줄들과 왼쪽을 맞춘다
+        for b, t, w in zip(B[1:], ("COMM", "CAM", "MOVE", "REBOOT"), (3.0, 3.4, 3.3, 3.3)): relight(a, o, b, word(t, w, 4))
+        restamp(a, o, (254, 203, 354, 231), "SYSTEM", 3.3, 4)
+        for i, k in enumerate("1234567890CE"):
+            x, y = 256 + 32 * (i % 8), 320 + 32 * (i // 8); restamp(a, o, (x, y, x + 32, y + 32), k, 3.9, 4.2)
+    if n == "T_P1_RepairPanel_02":
+        relight(a, o, (22, 262, 122, 292), word("DANGER", 3.2, 4), (236, 218, 194), 40, (73, 277))
+        relight(a, o, B[1], word("FUSE", 3.6, 4)); relight(a, o, B[2], word("POWER", 3.3, 4))
+        for b, t in zip(B[6:], "1234"): relight(a, o, b, word(t, 3.9, 4))
+        restamp(a, o, (162, 387, 252, 418), "R-3", 4.0, 4.2)
+        restamp(a, o, (258, 385, 302, 410), "ON", 3.1, 3.8)
+        off_plate(a, o)
+        for i in range(5): restamp(a, o, (304 + 20 * i, 385, 324 + 20 * i, 413), str(i + 1), 3.6, 3.9, edge=2)
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     for n, bs in boxes().items():
         o = np.asarray(Image.open(os.path.join(TEX, n + ".png")).convert("RGB")).copy(); a = o.copy()
         for b in bs: tighten(a, o, b)
+        labels(n, a, o)
         if n == "T_P1_RepairPanel_02": power_label(a)
         if n == "T_P1_NavConsole_01":
             nav_keys(a, o); Image.fromarray(move_atlas(a, o).astype(np.uint8)).save(os.path.join(OUT, "T_P1_NavConsole_01_Move.png"))
