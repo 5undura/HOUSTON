@@ -69,6 +69,7 @@ namespace Houston.P1
             shader = Shader.Find("Sprites/Default");   // 항상 빌드에 들어가는 셰이더
             if (!cam || !shader) { enabled = false; return; }
             block = new MaterialPropertyBlock();
+            P1PanelText.LabelMoveButton();   // 발광을 만들기 전에 글자부터
             foreach (var b in FindObjectsByType<P1WorldButton>(FindObjectsInactive.Exclude)) Add(b);
             foreach (var p in LampSpots)
             {

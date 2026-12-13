@@ -51,7 +51,7 @@ def boxes():
                                 (162, 384, 254, 424), (256, 384, 304, 472), (304, 384, 406, 414)] + \
                                [box(F, X(s) - .016, Y(-.352), "1") for s in (.17, .31, .45, .59)]
     D = (0, 0, 128, 40); U = (0, 40, 128, 90); X8 = lambda x: (x + .8) / 1.6
-    b["T_P1_NavConsole_01"] = [box(D, X8(-.475), .83, "NAV", 5), (400, 100, 486, 142), box(U, X8(-.54), .014 / .62, "POSITION"), (256, 360, 512, 424)]
+    b["T_P1_NavConsole_01"] = [box(D, X8(-.475), .83, "NAV", 5), box(U, X8(-.54), .014 / .62, "POSITION")]
     F = (0, 0, 96, 84); Yc = lambda y: (.65 - y) / 1.3
     b["T_P1_CameraPanel_01"] = [box(F, X(-.70), Yc(-.34), "CAM"), box(F, X(.10), Yc(-.02), "SCAN"), (384, 192, 512, 256)]
     X9 = lambda x: (x + .85) / 1.7; Yd = lambda y: (.25 - y) / .5
@@ -100,10 +100,85 @@ def power_label(a):
     a[y0:y1, x0:x1] = quant(base * (1 - halo) * (1 - c) + paint * c, x0, y0)
 
 
+# 버튼 글자: 3x5 글꼴, N·W·S만 폭을 넓힌다 (3칸 N·W는 서로 비슷해 보인다)
+GLYPH = {
+    "0": "111.101.101.101.111", "1": "010.110.010.010.111", "2": "111.001.111.100.111", "3": "111.001.011.001.111",
+    "4": "101.101.111.001.001", "5": "111.100.111.001.111", "6": "111.100.111.101.111", "7": "111.001.010.010.010",
+    "8": "111.101.111.101.111", "9": "111.101.111.001.111", "C": "111.100.100.100.111", "E": "111.100.110.100.111",
+    "N": "10001.11001.10101.10011.10001", "W": "10001.10001.10101.11011.10001", "S": "1111.1000.1111.0001.1111",
+    "A": "010.101.111.101.101", "G": "1111.1000.1011.1001.1111", "O": "1111.1001.1001.1001.1111", "T": "111.010.010.010.010", "U": "101.101.101.101.111",
+}
+
+
+def word(text, cw, ch, soft=.75):
+    """글자를 칸 크기 cw x ch px로 찍은 0~1 그림. POWER와 같은 정도로 번진다."""
+    rows = [[], [], [], [], []]
+    for n, c in enumerate(text):
+        for r, row in enumerate(GLYPH[c].split(".")):
+            rows[r] += ([0.] if n else []) + [float(v) for v in row]
+    g = np.array(rows); K = 4
+    big = np.kron(g, np.ones((int(round(ch * K)), int(round(cw * K)))))
+    pad = 2 * K; big = blur(np.pad(big, pad), soft * K)
+    h, w = big.shape[0] // K, big.shape[1] // K
+    c = np.asarray(Image.fromarray((big * 255).astype(np.uint8)).resize((w, h), Image.BOX), float) / 255
+    return np.clip((c - .22) / .6, 0, 1)
+
+
+def restamp(a, o, rect, text, cw, ch, edge=3, ink=(44, 36, 30)):
+    """어두운 글자가 찍힌 밝은 판: 흐린 글자를 주변 바탕으로 메우고 같은 자리에 또렷하게 다시 찍는다."""
+    x0, y0, x1, y1 = rect; R = o[y0:y1, x0:x1].astype(float); h, w = R.shape[:2]
+    L = blur(R.mean(2), .8); m = (L < np.percentile(L[edge:-edge, edge:-edge], 85) * .86).astype(float)
+    m[:edge] = m[-edge:] = 0; m[:, :edge] = m[:, -edge:] = 0
+    for _ in range(2):
+        p = np.pad(m, 1); m = np.maximum.reduce([p[1:-1, 1:-1], p[:-2, 1:-1], p[2:, 1:-1], p[1:-1, :-2], p[1:-1, 2:]])
+    k = 1 - m; k[:edge] = k[-edge:] = 0; k[:, :edge] = k[:, -edge:] = 0          # 테두리 그늘은 메우는 데 쓰지 않는다
+    wgt = blur(k, 4.0)[..., None]; plain = blur(R * k[..., None], 4.0) / np.maximum(wgt, 1e-3)
+    med = np.median(R[k > 0], axis=0); t = np.clip(wgt * 4, 0, 1); plain = plain * t + med * (1 - t)
+    hf = (R - blur(R, 2.0))[k > 0]; rng = np.random.default_rng(x0 * 7 + y0)
+    grain = blur(hf[rng.integers(0, len(hf), (h, w))], .6) * 1.2
+    s = np.clip(blur(m, .9), 0, 1)[..., None]; base = R * (1 - s) + (plain + grain) * s
+    g = word(text, cw, ch); gh, gw = g.shape; c = np.zeros((h, w)); oy, ox = (h - gh) // 2, (w - gw) // 2
+    c[oy:oy + gh, ox:ox + gw] = g; c = c[..., None] * .94
+    shade = blur(base.mean(2), 5); shade = (shade / shade.mean())[..., None]
+    a[y0:y1, x0:x1] = quant(base * (1 - c) + (np.array(ink, float) * shade + grain) * c, x0, y0)
+
+
+def nav_keys(a, o):
+    """1번(항법) 패널: 숫자·방향 버튼과 표시등 이름표. 가운데 전진 버튼은 move_atlas의 GO를 쓴다."""
+    for i, k in enumerate("1234567890CENSWE"):
+        x, y = 256 + 32 * (i % 8), 360 + 32 * (i // 8)
+        restamp(a, o, (x, y, x + 32, y + 32), k, 3.9, 4.2)
+    status_plate(a, o)
+
+
+def status_plate(a, o):
+    """표시등 아래 이름표 MOVE → STATUS. 그 자리는 누르는 버튼이 아니라 조종 상태 표시등이라 헷갈린다.
+    원래 글자가 판 위쪽 테두리까지 번져 있어서 안쪽을 깨끗한 판 색으로 통째로 메운다."""
+    x0, y0, x1, y1 = 400, 100, 486, 142; R = o[y0:y1, x0:x1].astype(float); h, w = R.shape[:2]
+    clean = o[126:132, 412:470].astype(float)                          # 글자 아래 깨끗한 줄
+    m = np.zeros((h, w)); m[8:35, 7:76] = 1; m = np.clip(blur(m, 1.0), 0, 1)[..., None]
+    rim = np.zeros((h, w)); rim[6:37, 5:78] = 1; rim = np.clip(blur(rim, 1.1), 0, 1)[..., None]
+    rng = np.random.default_rng(5); hf = (clean - blur(clean, 1.5)).reshape(-1, 3)
+    grain = blur(hf[rng.integers(0, len(hf), (h, w))], .6) * 1.5
+    plain = np.median(clean.reshape(-1, 3), axis=0) * .94 + grain + blur(rng.standard_normal((h, w)), 5)[..., None] * 60
+    base = R * (1 - rim) + np.array([58, 47, 39.]) * rim; base = base * (1 - m) + plain * m
+    g = word("STATUS", 2.6, 3.4); gh, gw = g.shape; c = np.zeros((h, w)); oy, ox = 21 - gh // 2, 41 - gw // 2
+    c[oy:oy + gh, ox:ox + gw] = g; c = c[..., None] * .94
+    a[y0:y1, x0:x1] = quant(base * (1 - c) + (np.array([44, 36, 30.]) + grain) * c, x0, y0)
+
+
+def move_atlas(a, o):
+    """전진 버튼용: 같은 그림에서 N 칸만 GO (버튼이 N 버튼을 복사한 것이라 같은 자리를 쓴다)"""
+    b = a.copy(); restamp(b, o, (384, 392, 416, 424), "GO", 2.9, 4.2)
+    return b
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     for n, bs in boxes().items():
         o = np.asarray(Image.open(os.path.join(TEX, n + ".png")).convert("RGB")).copy(); a = o.copy()
         for b in bs: tighten(a, o, b)
         if n == "T_P1_RepairPanel_02": power_label(a)
+        if n == "T_P1_NavConsole_01":
+            nav_keys(a, o); Image.fromarray(move_atlas(a, o).astype(np.uint8)).save(os.path.join(OUT, "T_P1_NavConsole_01_Move.png"))
         Image.fromarray(a.astype(np.uint8)).save(os.path.join(OUT, n + "_Text.png"))

@@ -40,6 +40,21 @@ namespace Houston.P1
             }
         }
 
+        /// <summary>
+        /// 십자 버튼 가운데의 전진 버튼에 GO를 찍는다. P1NotionFlight가 N 버튼을 복사해 만들어서 글자가 N으로 남아 있었다.
+        /// 버튼이 실행 중에 만들어지므로, 모두 만들어진 뒤인 P1PanelGlow.Start에서 부른다 (발광도 같은 그림을 쓴다).
+        /// </summary>
+        public static void LabelMoveButton()
+        {
+            var move = GameObject.Find("P1_NavConsole_01/Button_Move");
+            var r = move ? move.GetComponent<MeshRenderer>() : null;
+            var tex = Resources.Load<Texture2D>("P1/PanelText/T_P1_NavConsole_01_Move");
+            if (!r || !r.sharedMaterial || !tex) return;
+            var copy = new Material(r.sharedMaterial) { name = "P1_NavMove (Text)" };
+            foreach (var p in new[] { "_BaseMap", "_MainTex" }) if (copy.HasProperty(p)) copy.SetTexture(p, tex);
+            r.sharedMaterial = copy;
+        }
+
         static Material Copy(Material m)
         {
             var tex = m.HasProperty("_BaseMap") || m.HasProperty("_MainTex") ? m.mainTexture : null;
