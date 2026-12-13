@@ -41,6 +41,30 @@ public class P2FirstPersonController : MonoBehaviour
     public float PlanarSpeed { get; private set; }
     public bool IsWalking => PlanarSpeed > 0.12f;
     public bool IsInteracting => isInteracting;
+    // Dedicated collapse channel: never overwrite normal infection/episode multipliers.
+    public bool CollapseActive { get; private set; }
+    private bool collapseCrawl;
+    private float collapsePulse;
+    private float collapsePeakSpeed;
+    private float collapseLookMultiplier;
+
+    public void SetCollapseControl(bool active, bool crawl = false, float pulse = 0f,
+        float peakSpeed = 0.85f, float lookMultiplier = 0.20f)
+    {
+        if (CollapseActive != active || collapseCrawl != crawl)
+        {
+            planarVelocity = Vector3.zero;
+            ResetLookInertia();
+        }
+        CollapseActive = active;
+        collapseCrawl = crawl;
+        collapsePulse = Mathf.Clamp01(pulse);
+        collapsePeakSpeed = Mathf.Max(0f, peakSpeed);
+        collapseLookMultiplier = Mathf.Clamp01(lookMultiplier);
+    }
+
+    public bool HasMovementInput => ReadMovementInput().sqrMagnitude > 0f;
+
 
     private void Awake()
     {
@@ -67,6 +91,15 @@ public class P2FirstPersonController : MonoBehaviour
 
     private void Update()
     {
+        if (CollapseActive)
+        {
+            // Keep the same CharacterController and gravity; no teleport/collider edits.
+            bool canCrawl = collapseCrawl && Cursor.lockState == CursorLockMode.Locked;
+            MovePlayer(canCrawl ? ReadMovementInput() : Vector2.zero);
+            if (canCrawl) LookAround();
+            else ResetLookInertia();
+            return;
+        }
         UpdateCursor();
 
         bool canMove = !isInteracting && Cursor.lockState == CursorLockMode.Locked;
@@ -107,10 +140,12 @@ public class P2FirstPersonController : MonoBehaviour
         float effectiveSpeed = moveSpeed
             * Mathf.Clamp(StatusSpeedMultiplier, 0.1f, 1.5f)
             * Mathf.Clamp(EpisodeSpeedMultiplier, 0.05f, 1f);
+        if (CollapseActive)
+            effectiveSpeed = collapseCrawl ? collapsePeakSpeed * collapsePulse : 0f;
         Vector3 desiredVelocity = direction * effectiveSpeed;
         float rate = input.sqrMagnitude > 0f ? acceleration : deceleration;
 
-        planarVelocity = Vector3.MoveTowards(
+        planarVelocity = CollapseActive ? desiredVelocity : Vector3.MoveTowards(
             planarVelocity, desiredVelocity, rate * Time.deltaTime);
 
         if (characterController.isGrounded && verticalVelocity < 0f)
@@ -136,7 +171,7 @@ public class P2FirstPersonController : MonoBehaviour
 
         // Mouse input updates the target immediately. The view catches up smoothly.
         float adjustedSensitivity = mouseSensitivity
-            * Mathf.Clamp(EpisodeLookSensitivityMultiplier, 0.1f, 1f);
+            * (CollapseActive ? collapseLookMultiplier : Mathf.Clamp(EpisodeLookSensitivityMultiplier, 0.1f, 1f));
         targetYaw += delta.x * adjustedSensitivity;
         targetCameraPitch = Mathf.Clamp(
             targetCameraPitch - delta.y * adjustedSensitivity,
@@ -182,6 +217,7 @@ public class P2FirstPersonController : MonoBehaviour
     // call SetInteractionMode(false) on exiting it.
     public void SetInteractionMode(bool active)
     {
+        if (active && CollapseActive) return;
         isInteracting = active;
         ResetLookInertia();
         Cursor.lockState = active ? CursorLockMode.None : CursorLockMode.Locked;
@@ -190,6 +226,7 @@ public class P2FirstPersonController : MonoBehaviour
 
     private void OnDisable()
     {
+        SetCollapseControl(false);
         StatusSpeedMultiplier = 1f;
         EpisodeSpeedMultiplier = 1f;
         EpisodeLookSensitivityMultiplier = 1f;
