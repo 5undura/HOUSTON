@@ -86,8 +86,24 @@ public class P2InteractionManager : MonoBehaviour
         originalCameraFov = playerCamera.fieldOfView;
     }
 
+    public void AbortForCollapse()
+    {
+        if (viewState == ViewState.Free) return;
+        // Same cleanup as normal exit, but do not start a competing return motion.
+        if (activeObject != null && viewState != ViewState.Exiting)
+            activeObject.EndFocus();
+        FinishExit();
+        nearbyObject = null;
+    }
+
     private void Update()
     {
+        if (playerController.CollapseActive)
+        {
+            nearbyObject = null;
+            wasLockedLastFrame = false;
+            return;
+        }
         bool lockedNow = Cursor.lockState == CursorLockMode.Locked;
         if (viewState != ViewState.Free)
         {
@@ -592,7 +608,7 @@ public class P2InteractionManager : MonoBehaviour
 
     private void OnGUI()
     {
-        if (!showDebugHint || viewState != ViewState.Free || nearbyObject == null ||
+        if (!showDebugHint || playerController == null || playerController.CollapseActive || viewState != ViewState.Free || nearbyObject == null ||
             Cursor.lockState != CursorLockMode.Locked) return;
         string label = nearbyObject.IsAvailable(progress)
             ? "[LMB / E]  " + nearbyObject.displayName

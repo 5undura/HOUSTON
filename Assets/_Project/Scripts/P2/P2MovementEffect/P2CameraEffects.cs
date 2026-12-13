@@ -850,7 +850,7 @@ public class P2CameraEffects : MonoBehaviour
     public void TryTriggerPostInteractionReaction()
     {
         if (!initialized || !enabled || !enableExitReactions || movement == null ||
-            movement.IsInteracting || infection == null) return;
+            (movement.IsInteracting || movement.CollapseActive) || infection == null) return;
 
         float inf = Mathf.Clamp01(infection.Normalized);
         float chance = exitReactionChanceAt100 * Mathf.Pow(inf, 1.40f);
@@ -879,7 +879,7 @@ public class P2CameraEffects : MonoBehaviour
 
     private void UpdateSevereEpisodes(float now, float inf)
     {
-        if (movement == null || movement.IsInteracting)
+        if (movement == null || movement.IsInteracting || movement.CollapseActive)
         {
             SuppressTransientEpisodes();
             return;

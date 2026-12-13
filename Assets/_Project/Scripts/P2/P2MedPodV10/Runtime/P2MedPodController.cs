@@ -10,7 +10,7 @@ using UnityEngine.UI;
 [DefaultExecutionOrder(800)]
 [DisallowMultipleComponent]
 [RequireComponent(typeof(P2MedPodLid))]
-public sealed class P2MedPodController : MonoBehaviour
+public sealed class P2MedPodController : MonoBehaviour, IP2CollapseInterruptible
 {
     public enum Phase { Idle, Opening, Entering, Reaction, Preparing, Treating, Resting, Exiting, Closing }
     public enum ReactionKind { None, HeadShake, Cough, HeavyPause }
@@ -43,6 +43,14 @@ public sealed class P2MedPodController : MonoBehaviour
     public bool continuousExitMotion = true;
     [Tooltip("Blend the last part of standing up toward the live gameplay eye (camera-parent pose). Prevents a snap when giving control back.")]
     [Range(0.05f, 0.50f)] public float exitHandOffFraction = 0.25f;
+
+    [Header("3c. Short Stand-Up Route (exit only)")]
+    [Tooltip("When standing up after fully lying down, skip the Recline and Approach points. ESC during entry still reverses the visited path.")]
+    public bool useShortExitRoute = true;
+    [Tooltip("Stand up through Entry Waypoints[1] = Waypoint_02_Sit.")]
+    public bool exitViaSit = true;
+    [Tooltip("Then move through Entry Waypoints[0] = Waypoint_01_Bedside.")]
+    public bool exitViaBedside = true;
 
     [Header("4. Mouse Look, available during entry and lying down")]
     [Range(0.05f, 1f)] public float mouseLookMultiplier = 0.4f;
@@ -157,8 +165,28 @@ public sealed class P2MedPodController : MonoBehaviour
         SyncSliders(0f, 0f);
     }
 
+    public void InterruptForCollapse(P2FirstPersonController owner)
+    {
+        if (owner != playerController || phase == Phase.Idle) return;
+        if ((phase == Phase.Preparing || phase == Phase.Treating) && !interruptedEventSent)
+        {
+            interruptedEventSent = true;
+            onTreatmentInterrupted?.Invoke();
+        }
+        lid.Close();
+        FinishSession();
+        targetVisible = false;
+        SyncSliders(0f, 0f);
+        onFullyExited?.Invoke();
+    }
+
     private void Update()
     {
+        if (playerController.CollapseActive)
+        {
+            targetVisible = false;
+            return;
+        }
         if (phase == Phase.Idle)
         {
             targetVisible = CheckScreenTarget();
@@ -392,6 +420,7 @@ public sealed class P2MedPodController : MonoBehaviour
 
     private void BeginSession()
     {
+        if (playerController.CollapseActive) return;
         if (phase != Phase.Idle || screenCollider == null) return;
         if (GetComponentInChildren<P2Interactable>() != null || GetComponentInChildren<P2IncubatorTreatment>() != null)
         {
@@ -562,10 +591,37 @@ public sealed class P2MedPodController : MonoBehaviour
         EyePose current = GetCameraPose();
         exitPath.Clear();
         exitPath.Add(current);
-        int lastVisited = phase == Phase.Entering || phase == Phase.Reaction
-            ? CurrentEntrySegmentIndex(entrySecondsElapsed / Mathf.Max(0.01f, enterCameraSeconds))
-            : Mathf.Max(0, entryPath.Count - 2);
-        for (int i = lastVisited; i >= 1; i--) exitPath.Add(entryPath[i]);
+        // Short route after the player is fully lying down:
+        // current (FocusViewPoint) -> Waypoint_02_Sit -> Waypoint_01_Bedside -> gameplay eye.
+        // The entrance path and its timing are intentionally unchanged.
+        // If ESC is pressed DURING entry, reverse the actually visited points as before.
+        bool fullyLying = phase == Phase.Preparing || phase == Phase.Treating || phase == Phase.Resting;
+        bool hasShortRoutePoints = entryWaypoints != null && entryWaypoints.Length >= 2 &&
+            entryWaypoints[0] != null && entryWaypoints[1] != null;
+        bool useShortRouteNow = useShortExitRoute && fullyLying && hasShortRoutePoints &&
+            (exitViaSit || exitViaBedside);
+
+        if (useShortRouteNow)
+        {
+            if (exitViaSit)
+            {
+                Transform sit = entryWaypoints[1];
+                exitPath.Add(new EyePose(sit.position, sit.rotation));
+            }
+            if (exitViaBedside)
+            {
+                Transform bedside = entryWaypoints[0];
+                exitPath.Add(new EyePose(bedside.position, bedside.rotation));
+            }
+        }
+        else
+        {
+            // Original exit behavior is preserved as a safe fallback.
+            int lastVisited = phase == Phase.Entering || phase == Phase.Reaction
+                ? CurrentEntrySegmentIndex(entrySecondsElapsed / Mathf.Max(0.01f, enterCameraSeconds))
+                : Mathf.Max(0, entryPath.Count - 2);
+            for (int i = lastVisited; i >= 1; i--) exitPath.Add(entryPath[i]);
+        }
         exitPath.Add(GetGameplayEyePose());
         BuildWeights(exitPath);
         progressSeconds = 0f;
@@ -607,7 +663,7 @@ public sealed class P2MedPodController : MonoBehaviour
 
     private void OnGUI()
     {
-        if (!showDebugHint || phase == Phase.Idle && !targetVisible) return;
+        if (!showDebugHint || playerController == null || playerController.CollapseActive || phase == Phase.Idle && !targetVisible) return;
         if (phase == Phase.Idle)
         {
             GUI.Label(new Rect(Screen.width * 0.5f - 120f, Screen.height * 0.5f + 22f, 250f, 25f),
