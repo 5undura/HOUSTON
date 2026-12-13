@@ -12,7 +12,7 @@ namespace Houston.P2
     /// P2Interactable·P2MedPodController가 붙은 물건은 고르지 않고, 그쪽이 집중 모드인 동안엔 아무것도 하지 않는다.
     /// </summary>
     [DefaultExecutionOrder(1000)]   // 감염 카메라 효과(P2CameraEffects)가 카메라를 흔든 뒤에 덮어쓴다
-    public sealed class P2Interactor : MonoBehaviour
+    public sealed class P2Interactor : MonoBehaviour, IP2CollapseInterruptible
     {
         public Camera playerCamera;
         public P2FirstPersonController controller;
@@ -50,7 +50,7 @@ namespace Houston.P2
         void Update()
         {
             LateHud();
-            if (!playerCamera || Locked) return;
+            if (!playerCamera || Locked || TeamCollapsed) return;
             var kb = Keyboard.current; var mouse = Mouse.current;
             if (Current == null && TeamSystemBusy) { hoverFocus = null; hoverUse = null; return; }
             if (Current == null)
@@ -103,6 +103,20 @@ namespace Houston.P2
             f.SetFocused(true);
         }
 
+        /// <summary>정훈 님 P2InfectionCollapse가 쓰러질 때 부름: 종이·화면 보기를 즉시 끝내고 카메라를 넘겨 준다 (12/13 겹침 정리)</summary>
+        public void InterruptForCollapse(P2FirstPersonController owner)
+        {
+            if (Current == null || !playerCamera) return;
+            Current.SetFocused(false);
+            playerCamera.transform.localPosition = savedLocalPos;
+            playerCamera.transform.localRotation = savedLocalRot;
+            playerCamera.fieldOfView = fromFov;
+            playerCamera.nearClipPlane = savedNear;
+            Current = null; exiting = false; t = 0f;
+        }
+
+        bool TeamCollapsed => controller && controller.CollapseActive;
+
         public void Exit()
         {
             if (Current == null || exiting) return;
@@ -139,7 +153,7 @@ namespace Houston.P2
         void LateHud()
         {
             var hud = P2Hud.Instance; if (!hud) return;
-            if (Locked) { hud.SetPrompt(null, null); hud.SetCrosshair(false); hud.SetHint(""); return; }
+            if (Locked || TeamCollapsed) { hud.SetPrompt(null, null); hud.SetCrosshair(false); hud.SetHint(""); return; }
             if (Current == null && TeamSystemBusy) { hud.SetPrompt(null, null); hud.SetCrosshair(false); hud.SetHint(""); return; }
             if (Current == null)
             {

@@ -9301,9 +9301,17 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a5dfd035041cfd741ada698bd7e5dd58, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::P2Seq01BlueprintDesk
-  deskStackAnchor: {fileID: 545507527}
+  physicalPaperRoot: {fileID: 930197254}
+  pageSurfaceRenderer: {fileID: 930197255}
+  pageMaterialIndex: 0
+  rotateToInspectAnchor: 1
   inspectAnchor: {fileID: 1044487871}
+  deskStackAnchor: {fileID: 545507527}
   stackRoot: {fileID: 440906192}
+  alignActiveScenePageToViewAnchor: 1
+  alignActiveScenePageRotation: 0
+  pageReframeSeconds: 0.25
+  paperMarginColor: {r: 0.94, g: 0.93, b: 0.88, a: 1}
   sheetWidth: 0.42
   sheetHeight: 0.297
   sheetSpacing: 0.0035
@@ -9311,18 +9319,47 @@ MonoBehaviour:
   - vesselName: HX-01 / HX-03
     image: {fileID: 2800000, guid: 1ead67de1f25244468ad26d011ea189c, type: 3}
     matchingVessel: 0
+    scenePageObject: {fileID: 0}
+    scenePageRenderer: {fileID: 0}
+    inspectAnchorOverride: {fileID: 0}
+    inspectOffsetLocal: {x: 0, y: 0, z: 0}
+    inspectEulerOffset: {x: 88.63, y: 182.27, z: 2.27}
+    imageFit: 0
+    paperFaceAspect: 0
+    customPaperAspect: 1.4142135
   - vesselName: HX-04 / HX-07
     image: {fileID: 2800000, guid: 58954eb5294f944e08c12d882de4ace4, type: 3}
     matchingVessel: 0
+    scenePageObject: {fileID: 0}
+    scenePageRenderer: {fileID: 0}
+    inspectAnchorOverride: {fileID: 0}
+    inspectOffsetLocal: {x: 0, y: 0, z: 0}
+    inspectEulerOffset: {x: 88.63, y: 182.27, z: 2.27}
+    imageFit: 0
+    paperFaceAspect: 0
+    customPaperAspect: 1.4142135
   - vesselName: HX-09 / HX-12
     image: {fileID: 2800000, guid: 2ce4bd351cb374fac87c2713bc322032, type: 3}
     matchingVessel: 1
+    scenePageObject: {fileID: 0}
+    scenePageRenderer: {fileID: 0}
+    inspectAnchorOverride: {fileID: 0}
+    inspectOffsetLocal: {x: 0, y: 0, z: 0}
+    inspectEulerOffset: {x: 88.63, y: 182.27, z: 2.27}
+    imageFit: 0
+    paperFaceAspect: 0
+    customPaperAspect: 1.4142135
   progress: {fileID: 1549961391}
   inspectedFlag: p2_seq01_blueprint_inspected
   matchingPageReadSeconds: 0.9
   pickUpSeconds: 0.55
   putDownSeconds: 0.45
   pageTurnSeconds: 0.7
+  pageLiftDistance: 0.025
+  pageSlideDistance: 0.11
+  pageTuckClearance: 0.003
+  pageLiftAxisLocal: {x: 0, y: 1, z: 0}
+  pageSlideAxisLocal: {x: 0, y: 0, z: 1}
   previousButton: {fileID: 1247637850}
   nextButton: {fileID: 459094474}
   counterText: {fileID: 1832522389}
@@ -11800,6 +11837,74 @@ Light:
   m_LightUnit: 1
   m_LuxAtDistance: 1
   m_EnableSpotReflector: 1
+--- !u!1001 &930197253
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 1027642320}
+    m_Modifications:
+    - target: {fileID: 2627722987232803699, guid: d4889d67857fe4ce9b6514fa37da03f3, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: -0.14
+      objectReference: {fileID: 0}
+    - target: {fileID: 2627722987232803699, guid: d4889d67857fe4ce9b6514fa37da03f3, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0.9369999
+      objectReference: {fileID: 0}
+    - target: {fileID: 2627722987232803699, guid: d4889d67857fe4ce9b6514fa37da03f3, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0.33000016
+      objectReference: {fileID: 0}
+    - target: {fileID: 2627722987232803699, guid: d4889d67857fe4ce9b6514fa37da03f3, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 0.98606616
+      objectReference: {fileID: 0}
+    - target: {fileID: 2627722987232803699, guid: d4889d67857fe4ce9b6514fa37da03f3, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2627722987232803699, guid: d4889d67857fe4ce9b6514fa37da03f3, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: -0.16635369
+      objectReference: {fileID: 0}
+    - target: {fileID: 2627722987232803699, guid: d4889d67857fe4ce9b6514fa37da03f3, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2627722987232803699, guid: d4889d67857fe4ce9b6514fa37da03f3, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2627722987232803699, guid: d4889d67857fe4ce9b6514fa37da03f3, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2627722987232803699, guid: d4889d67857fe4ce9b6514fa37da03f3, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5180044049482946075, guid: d4889d67857fe4ce9b6514fa37da03f3, type: 3}
+      propertyPath: m_Name
+      value: P2_Seq01_BlueprintPaper
+      objectReference: {fileID: 0}
+    m_RemovedComponents:
+    - {fileID: 7276569336106384139, guid: d4889d67857fe4ce9b6514fa37da03f3, type: 3}
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: d4889d67857fe4ce9b6514fa37da03f3, type: 3}
+--- !u!4 &930197254 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 2627722987232803699, guid: d4889d67857fe4ce9b6514fa37da03f3, type: 3}
+  m_PrefabInstance: {fileID: 930197253}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &930197255 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 8510702493960753984, guid: d4889d67857fe4ce9b6514fa37da03f3, type: 3}
+  m_PrefabInstance: {fileID: 930197253}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &951266823
 GameObject:
   m_ObjectHideFlags: 0
@@ -13189,6 +13294,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 7636911489400380197, guid: 9523dba9f713444e8b538b7e4e1c8d60, type: 3}
       insertIndex: -1
       addedObject: {fileID: 292677054}
+    - targetCorrespondingSourceObject: {fileID: 7636911489400380197, guid: 9523dba9f713444e8b538b7e4e1c8d60, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 930197254}
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 9523dba9f713444e8b538b7e4e1c8d60, type: 3}
 --- !u!4 &1027642320 stripped
@@ -21658,6 +21766,9 @@ MonoBehaviour:
   humanMotionAmount: 0.3
   continuousExitMotion: 1
   exitHandOffFraction: 0.25
+  useShortExitRoute: 1
+  exitViaSit: 1
+  exitViaBedside: 1
   mouseLookMultiplier: 0.4
   maxRelativeYaw: 30
   maxRelativePitch: 22

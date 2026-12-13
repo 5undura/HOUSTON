@@ -31,6 +31,7 @@ namespace Houston.P2
 
         public bool Resting { get; set; }
         P2InfectionProgression teamProgression; bool teamSearched;
+        P2InfectionCollapse teamCollapse;   // 정훈 님 쓰러짐·기어가기·3회째 사망 (있으면 쓰러짐 판정은 그쪽이 함)
         public bool Collapsed { get; private set; }
         public event System.Action OnCollapsed;
 
@@ -94,7 +95,19 @@ namespace Houston.P2
                 teamProgression = GetComponent<P2InfectionProgression>();
                 if (!teamProgression && infection) teamProgression = infection.GetComponent<P2InfectionProgression>();
                 if (!teamProgression) teamProgression = FindFirstObjectByType<P2InfectionProgression>();
+                // 12/13 겹침 정리: 정훈 님 P2InfectionCollapse가 붙어 있으면 100 도달 즉시 쓰러뜨리지 않고
+                // 그쪽 연출(100에서 버티면 쓰러짐 → 회복, 정해진 횟수째 사망)이 끝나 onDeath가 올 때 엔딩으로 넘긴다
+                teamCollapse = GetComponent<P2InfectionCollapse>();
+                if (!teamCollapse && infection) teamCollapse = infection.GetComponent<P2InfectionCollapse>();
+                if (!teamCollapse) teamCollapse = FindFirstObjectByType<P2InfectionCollapse>();
+                if (teamCollapse) { teamCollapse.onDeath ??= new UnityEngine.Events.UnityEvent(); teamCollapse.onDeath.AddListener(Collapse); }
                 teamSearched = true;
+            }
+            if (!teamCollapse)   // 나중에 붙는 경우도 있어 가볍게 다시 찾는다 (자기·감염 오브젝트만)
+            {
+                teamCollapse = GetComponent<P2InfectionCollapse>();
+                if (!teamCollapse && infection) teamCollapse = infection.GetComponent<P2InfectionCollapse>();
+                if (teamCollapse) { teamCollapse.onDeath ??= new UnityEngine.Events.UnityEvent(); teamCollapse.onDeath.AddListener(Collapse); }
             }
             bool teamGrows = teamProgression && teamProgression.isActiveAndEnabled && teamProgression.enableGrowth;
             float rate = teamGrows ? (Resting ? restingPerMin : 0f) : Resting ? restingPerMin
@@ -111,11 +124,12 @@ namespace Houston.P2
                         : lv >= muteFrom ? "숨이 차서 말을 할 수 없다 — 회복할 때까지 말하지 말 것"
                         : lv >= redFrom ? "약을 먹거나 회복 캡슐에서 쉬어야 한다" : "";
 
-            if (lv >= collapseAt) Collapse();
+            if (lv >= collapseAt && !teamCollapse) Collapse();
         }
 
         void Collapse()
         {
+            if (Collapsed) return;
             Collapsed = true;
             if (interactor) { interactor.Exit(); interactor.Locked = true; }
             if (controller) controller.SetInteractionMode(true);

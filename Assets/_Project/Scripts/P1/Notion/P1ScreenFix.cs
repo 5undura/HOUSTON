@@ -55,7 +55,8 @@ namespace Houston.P1
             if (sector && sector.placeholder is TMP_Text ph) ph.text = "TYPE SECTOR ON KEYBOARD + ENTER";
 
             var cam = FindAnyObjectByType<P1ExternalCamera>();
-            photos[0] = Field<RawImage>(cam, "photoDisplay");
+            // 외부 카메라 사진은 팀원 P1PhotoFill이 매 프레임 꽉 채우기(좌우 자르기)로 맞춘다 → 여기선 손대지 않음 (12/13 겹침 정리)
+            photos[0] = FindAnyObjectByType<P1PhotoFill>() ? null : Field<RawImage>(cam, "photoDisplay");
             direction = Field<TMP_Text>(cam, "directionText");
             var survey = FindAnyObjectByType<P1SurveyCamera>();
             photos[1] = Field<RawImage>(survey, "photoDisplay");
