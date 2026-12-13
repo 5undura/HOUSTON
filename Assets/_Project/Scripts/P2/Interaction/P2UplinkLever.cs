@@ -19,7 +19,7 @@ namespace Houston.P2
         Quaternion rest; float anim;
 
         // 확정안 SEQ08: 터미널 RETURN RT-2751 승인 전에는 잠겨 있고, 승인 뒤 한 번 당기면 귀환 신호가 간다
-        public override string Prompt => CanUse ? "업링크 레버 당기기 — 귀환 신호 전송" : "";
+        public override string Prompt => CanUse ? "당기기" : "";
         public override bool CanUse => !P2Uplink.IsOpen && P2Progress.ReturnAuthorized && !P2Progress.ReturnSignalSent;
 
         void Awake()
@@ -33,7 +33,6 @@ namespace Houston.P2
             P2Uplink.OpenUntil = Time.time + openSeconds;
             P2Sfx.PlayAt(P2Sfx.Kind.Lever, transform.position);
             P2Progress.ReturnSignalSent = true; P2Progress.Notify();
-            who.Flash("귀환 신호 전송 — 조종사에게 승인 완료를 알려라");
         }
 
         void Update()

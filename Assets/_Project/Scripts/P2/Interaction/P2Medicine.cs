@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 namespace Houston.P2
 {
@@ -14,7 +14,6 @@ namespace Houston.P2
         {
             if (health) health.TakeMedicine();
             P2Sfx.Play(P2Sfx.Kind.Pill);
-            who.Flash("약을 먹었다. 숨이 조금 편해진다.");
             gameObject.SetActive(false);
         }
     }

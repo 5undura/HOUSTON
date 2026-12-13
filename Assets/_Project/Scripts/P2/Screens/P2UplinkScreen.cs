@@ -30,7 +30,8 @@ namespace Houston.P2
             bool sent = P2Progress.ReturnSignalSent, ok = P2Progress.ReturnAuthorized;
             key.text = open ? "OPEN\n" + Mathf.CeilToInt(P2Uplink.Remaining).ToString("00") + "s" : sent ? "SENT" : ok ? "READY" : "LOCKED";   // 남은 초 (키 번호로 오해했음)
             key.color = open || (ok && !sent) ? Amber : Green;
-            objective.text = sent ? "RETURN SIGNAL SENT.\nTELL PILOT:\nRETURN APPROVED."
+            // 전송 뒤에는 관제사 생체 경고를 번갈아 띄워 캡슐로 유도 (HUD 문장 안내 대신 화면 안에서)
+            objective.text = sent ? ((int)(Time.time / 4f) % 2 == 0 ? "RETURN SIGNAL SENT.\nTELL PILOT:\nRETURN APPROVED." : "WARNING:\nOPERATOR VITALS LOW\n> MEDPOD")
                            : ok ? "RETURN AUTHORIZED.\nPULL LEVER TO\nSEND SIGNAL."
                            : "LOCKED.\nNEEDS TERMINAL\nRETURN + CODE.";
         }

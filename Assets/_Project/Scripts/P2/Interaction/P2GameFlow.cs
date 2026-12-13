@@ -78,7 +78,7 @@ namespace Houston.P2
             if (progression) progression.SetGrowthEnabled(true);
             for (float a = 1f; a > 0f; a -= Time.unscaledDeltaTime / 1.6f) { hud.SetCardAlpha(a); yield return null; }
             hud.SetCardAlpha(0f);
-            if (interactor) interactor.hintOverride = "WASD  이동      마우스  둘러보기      E  조작      ESC  돌아가기";
+            if (interactor) interactor.hintOverride = "WASD 이동|E 조작";
             yield return new WaitForSecondsRealtime(controlsSeconds);
             if (interactor) interactor.hintOverride = "";
         }
@@ -92,7 +92,6 @@ namespace Houston.P2
             var inf = health && health.infection ? health.infection : FindFirstObjectByType<P2InfectionStatus>();
             if (inf && inf.Level < finalInfection) inf.SetInfection(finalInfection);
             finalInf = inf;
-            if (interactor) interactor.hintOverride = "숨이 가쁘다 — 의료 캡슐에서 치료를 받아야 한다";
             P2Sfx.Play(P2Sfx.Kind.Error, 0.5f);
         }
 

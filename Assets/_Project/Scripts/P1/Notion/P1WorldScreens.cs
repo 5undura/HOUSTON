@@ -1,4 +1,4 @@
-using System.Reflection;
+﻿using System.Reflection;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -21,7 +21,8 @@ namespace Houston.P1
         Text endingText;
         Image endingTitle;
         RawImage endingArt;
-        float hintTimer = 14f;
+        float hintTimer = 12f;
+        CanvasGroup hintGroup;
         P1Ending shownEnding;
         TMP_FontAsset font;
 
@@ -189,14 +190,32 @@ namespace Houston.P1
         void BuildOverlay()
         {
             var c = HoustonUI.Canvas("P1_Overlay", 5);
-            // 아래쪽 안내 한 줄 (처음 몇 초만)
-            var hr = HoustonUI.Rect(c.transform, "Hint", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-600, 18), new Vector2(600, 52));
-            var hg = new GameObject("HintText", typeof(RectTransform), typeof(TextMeshProUGUI));
-            hg.transform.SetParent(hr, false);
-            var htr = (RectTransform)hg.transform; htr.anchorMin = Vector2.zero; htr.anchorMax = Vector2.one; htr.offsetMin = htr.offsetMax = Vector2.zero;
-            hint = hg.GetComponent<TextMeshProUGUI>(); hint.font = font; hint.fontSize = 20; hint.alignment = TextAlignmentOptions.Center; hint.raycastTarget = false;
-            hint.color = new Color(0.8f, 1f, 0.85f, 0.85f);
-            hint.text = "1 NAV   2 CAMERA   3 SYSTEM PC   4 REPAIR      ·      CLICK THE CONTROLS IN FRONT OF YOU";
+            // 2026-12-13 사용자: 문장 안내가 AI 말투·PPT 배치 같음 → 오른쪽 아래 작은 키캡 + 한 단어 (처음 몇 초만)
+            var hr = HoustonUI.Rect(c.transform, "Keys", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-560, 24), new Vector2(-30, 52));
+            var hgroup = hr.gameObject.AddComponent<CanvasGroup>(); hgroup.blocksRaycasts = false; hgroup.interactable = false;
+            var hl = hr.gameObject.AddComponent<HorizontalLayoutGroup>(); hl.childAlignment = TextAnchor.MiddleRight; hl.spacing = 18;
+            hl.childControlWidth = hl.childControlHeight = false; hl.childForceExpandWidth = hl.childForceExpandHeight = false;
+            var soft = new Color(0.86f, 0.93f, 0.88f, 1f);
+            foreach (var (k, l) in new[] { ("1", "항법"), ("2", "카메라"), ("3", "PC"), ("4", "수리") })
+            {
+                var item = new GameObject("Key " + k, typeof(RectTransform)); item.transform.SetParent(hr, false);
+                var ir0 = (RectTransform)item.transform;
+                var cap = new GameObject("Cap", typeof(RectTransform), typeof(Image)).GetComponent<Image>(); cap.transform.SetParent(ir0, false);
+                cap.color = new Color(soft.r, soft.g, soft.b, 0.5f); cap.raycastTarget = false;
+                var cr = cap.rectTransform; cr.anchorMin = cr.anchorMax = new Vector2(0, 0.5f); cr.sizeDelta = new Vector2(26, 26); cr.anchoredPosition = new Vector2(13, 0);
+                var fill = new GameObject("Fill", typeof(RectTransform), typeof(Image)).GetComponent<Image>(); fill.transform.SetParent(cr, false);
+                fill.color = new Color(0.03f, 0.05f, 0.04f, 0.85f); fill.raycastTarget = false;
+                fill.rectTransform.anchorMin = Vector2.zero; fill.rectTransform.anchorMax = Vector2.one; fill.rectTransform.offsetMin = Vector2.one; fill.rectTransform.offsetMax = -Vector2.one;
+                var kt = new GameObject("K", typeof(RectTransform), typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>(); kt.transform.SetParent(cr, false);
+                kt.font = font; kt.text = k; kt.fontSize = 16; kt.color = soft; kt.alignment = TextAlignmentOptions.Center; kt.raycastTarget = false;
+                kt.rectTransform.anchorMin = Vector2.zero; kt.rectTransform.anchorMax = Vector2.one; kt.rectTransform.offsetMin = kt.rectTransform.offsetMax = Vector2.zero;
+                var lt = new GameObject("L", typeof(RectTransform), typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>(); lt.transform.SetParent(ir0, false);
+                lt.font = font; lt.text = l; lt.fontSize = 17; lt.color = new Color(soft.r, soft.g, soft.b, 0.8f); lt.alignment = TextAlignmentOptions.MidlineLeft; lt.raycastTarget = false;
+                lt.rectTransform.anchorMin = Vector2.zero; lt.rectTransform.anchorMax = Vector2.one; lt.rectTransform.offsetMin = new Vector2(34, 0); lt.rectTransform.offsetMax = Vector2.zero;
+                lt.textWrappingMode = TextWrappingModes.NoWrap; lt.overflowMode = TextOverflowModes.Overflow;
+                ir0.sizeDelta = new Vector2(34 + 18 * l.Length, 28);
+            }
+            hintGroup = hgroup;
             // 엔딩 카드
             var er = HoustonUI.Rect(c.transform, "Ending", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             ending = er.gameObject.AddComponent<CanvasGroup>(); ending.alpha = 0; ending.blocksRaycasts = false;
@@ -269,7 +288,7 @@ namespace Houston.P1
             }
 
             hintTimer -= Time.unscaledDeltaTime;
-            if (hint) hint.alpha = Mathf.Clamp01(hintTimer / 2f) * 0.85f;
+            if (hintGroup) hintGroup.alpha = Mathf.Clamp01(hintTimer / 2f);
 
             if (s.Ending != P1Ending.None && s.Ending != shownEnding)
             {

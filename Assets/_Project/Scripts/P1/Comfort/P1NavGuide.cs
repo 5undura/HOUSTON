@@ -1,4 +1,4 @@
-using System.Reflection;
+﻿using System.Reflection;
 using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -53,18 +53,18 @@ namespace Houston.P1
             if (s.Stage != stage)
             {
                 stage = s.Stage; site = -1;
-                if (stage == P1Stage.SurveyA) Announce("행성 A 도착!");
-                else if (stage == P1Stage.SurveyB) Announce("행성 B 도착!");
+                if (stage == P1Stage.SurveyA) Announce("행성 A 궤도");
+                else if (stage == P1Stage.SurveyB) Announce("행성 B 궤도");
                 else blinkUntil = 0f;
             }
             // 확정안 SEQ08 경유지 통과·귀환 코드
-            if (s.Waypoint1Done != wp1) { wp1 = s.Waypoint1Done; if (wp1) Announce("경유지 01 통과!"); }
-            if (s.Waypoint2Done != wp2) { wp2 = s.Waypoint2Done; if (wp2) Announce("경유지 02 통과!"); }
+            if (s.Waypoint1Done != wp1) { wp1 = s.Waypoint1Done; if (wp1) Announce("경유지 01 통과"); }
+            if (s.Waypoint2Done != wp2) { wp2 = s.Waypoint2Done; if (wp2) Announce("경유지 02 통과"); }
             if (s.AwaitingApproval != report) { report = s.AwaitingApproval; if (report) Announce("귀환 코드 RT-2751"); }
             if (stage == P1Stage.SurveyA && !s.Moving && s.CurrentSite != site)
             {
                 site = s.CurrentSite;
-                if (site >= 0) Announce("탐사 지점 " + (site + 1) + " 도착!");
+                if (site >= 0) Announce("탐사 지점 A-0" + (site + 1));
             }
 
             bool news = Time.unscaledTime < blinkUntil && !s.Moving;
@@ -90,33 +90,33 @@ namespace Houston.P1
             switch (s.Stage)
             {
                 case P1Stage.FlightToA:
-                    if (s.Outage) return "정전! 3번 PC로";
-                    if (blocked) return "막힘 · 방향 전환";
-                    return s.Moving ? "이동 중" : "행성 A로 비행 중";
+                    if (s.Outage) return "주전원 차단";
+                    if (blocked) return "충돌 경고";
+                    return s.Moving ? "이동 중" : "소행성대";
                 case P1Stage.SurveyA:
                     if (s.Moving) return "이동 중";
-                    if (s.PrecisionDone) return "관제 보고 후 GO";
-                    if (s.CurrentSite < 0) return "탐사 지점으로 이동";
-                    if (!s.HasPhoto) return "2번에서 촬영";
-                    return s.Scanned ? "SCAN 10초 누르기" : "2번에서 스캔";
+                    if (s.PrecisionDone) return "정밀 스캔 완료";
+                    if (s.CurrentSite < 0) return "행성 A 궤도";
+                    if (!s.HasPhoto) return "사진 없음";
+                    return s.Scanned ? "스캔 완료" : "스캔 대기";
                 case P1Stage.CourseCorrection:
-                    if (blocked) return "막힘 · 방향 전환";
-                    return s.Moving ? "이동 중" : "관제에 항로 요청";
+                    if (blocked) return "충돌 경고";
+                    return s.Moving ? "이동 중" : "표류 · 항로 없음";
                 case P1Stage.SurveyB:
-                    if (!s.HasPhoto) return "2번에서 촬영";
-                    return s.LoggedB ? "코드 전달 후 MOVE" : "SCAN 10초 누르기";
+                    if (!s.HasPhoto) return "사진 없음";
+                    return s.LoggedB ? "스캔 완료" : "스캔 대기";
                 case P1Stage.Emergency:
-                    return "비상! 3번 PC로";
+                    return "비상";
                 case P1Stage.ReturnFault:
-                    return "귀환 연료 부족!";
+                    return "귀환 연료 부족";
                 case P1Stage.EmergencyRoute:
                     if (s.AwaitingApproval) return "관제 승인 대기";
-                    if (s.Waypoint2Done) return "3번 PC REBOOT";
-                    if (s.Message.StartsWith("HAZARD")) return $"위험 진입 {s.Hazards}/3!";
-                    if (s.Message.StartsWith("WAYPOINT ORDER")) return "경유지 순서 틀림";
-                    if (blocked) return "막힘 · 방향 전환";
+                    if (s.Waypoint2Done) return "E-4 대기";
+                    if (s.Message.StartsWith("HAZARD")) return $"위험 진입 {s.Hazards}/3";
+                    if (s.Message.StartsWith("WAYPOINT ORDER")) return "경유지 순서 오류";
+                    if (blocked) return "충돌 경고";
                     if (s.Moving) return "이동 중";
-                    return s.Waypoint1Done ? "경유지 02로" : "관제 경유지대로";
+                    return s.Waypoint1Done ? "다음 경유지 02" : "다음 경유지 01";
                 case P1Stage.AutoReturn:
                     return s.AtEarth ? "지구 도착" : "자동 귀환 중";
                 default:

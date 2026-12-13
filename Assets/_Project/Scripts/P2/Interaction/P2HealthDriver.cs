@@ -120,9 +120,9 @@ namespace Houston.P2
             float lv = infection.Level;
             red.color = new Color(0.55f, 0f, 0f, Mathf.InverseLerp(redFrom, collapseAt, lv) * 0.38f);
             dark.color = new Color(0f, 0f, 0f, Resting ? 0.55f : 0f);
-            notice.text = Resting ? "휴식 중  ·  ESC: 일어나기"
-                        : lv >= muteFrom ? "숨이 차서 말을 할 수 없다 — 회복할 때까지 말하지 말 것"
-                        : lv >= redFrom ? "약을 먹거나 회복 캡슐에서 쉬어야 한다" : "";
+            // 2026-12-13 사용자: 문장 안내가 AI 말투·PPT 배치 같음 → 붉은 시야·숨소리로 알리고, 규칙(말 금지)만 작은 상태 표시로
+            notice.text = "";
+            if (P2Hud.Instance) P2Hud.Instance.SetStatus(lv >= muteFrom && !Resting ? "● 무전 불가" : "");
 
             if (lv >= collapseAt && !teamCollapse) Collapse();
         }
@@ -135,7 +135,8 @@ namespace Houston.P2
             if (controller) controller.SetInteractionMode(true);
             dark.color = Color.black;
             red.color = new Color(0, 0, 0, 0);
-            notice.text = "의식을 잃었다\nP1에게 마지막 송신이 끊겼다";
+            notice.text = "";
+            if (P2Hud.Instance) P2Hud.Instance.SetStatus("");
             OnCollapsed?.Invoke();
         }
     }

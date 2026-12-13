@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Text;
 using System.Text.RegularExpressions;
 using TMPro;
@@ -272,7 +272,7 @@ namespace Houston.P1
             { "COORDINATE INPUT NOT CONNECTED", "좌표 입력칸 연결 안 됨" },
             { "NAV CONFIG INCOMPLETE", "항법 설정 미완료" },
             { "TAKE AN OBSERVATION PHOTO FIRST", "관측 사진 먼저" },
-            { "ENTER A SECTOR CODE", "구역 코드를 입력하세요" },
+            { "ENTER A SECTOR CODE", "구역 코드 입력" },
             { "SECTOR NOT VERIFIED - CHECK WITH CONTROL", "틀린 구역 · 관제 확인" },
             { "LOCATION CONFIRMED", "위치 확인 완료" },
             { "TYPE SECTOR ON KEYBOARD + ENTER", "키보드로 구역 입력 후 Enter" },
@@ -287,8 +287,8 @@ namespace Houston.P1
             { "SURVEY LOG", "탐사 기록" },
 
             // 외부 카메라
-            { "PRESS CAPTURE", "촬영하세요" },
-            { "NO PHOTO - PRESS CAPTURE", "촬영하세요" },
+            { "PRESS CAPTURE", "촬영 대기" },
+            { "NO PHOTO - PRESS CAPTURE", "사진 없음" },
             { "NO PHOTO", "사진 없음" },
             { "PHOTO SAVED", "사진 저장됨" },
             { "PHOTO DELETED", "사진 삭제됨" },
@@ -315,9 +315,9 @@ namespace Houston.P1
             // 행성 스캔
             { "PRECISION SCAN COMPLETE", "정밀 스캔 완료" },
             { "PLANET A FINAL DATA", "행성 A 최종 데이터" },
-            { "RELAY TO CONTROL", "관제에 전달하세요" },
+            { "RELAY TO CONTROL", "관제 전달" },
             { "PRECISION SCAN", "정밀 스캔" },
-            { "HOLD SCAN", "SCAN 버튼을 계속 누르세요" },
+            { "HOLD SCAN", "SCAN 길게" },
             { "PLANET SURFACE SCAN", "행성 표면 스캔" },
             { "NO DATA", "데이터 없음" },
             { "SCAN COMPLETE.", "스캔 완료." },
@@ -326,7 +326,7 @@ namespace Houston.P1
             { "KNOB STEP 2 - RESTART TO CONFIRM", "노브 2단계 - 재시작으로 확인" },
             { "KNOB STEP 1 - RESTART TO CONFIRM", "노브 1단계 - 재시작으로 확인" },
             { "PHOTO, SCAN, HOLD SCAN 10 S FOR PRECISION", "촬영·스캔 후 SCAN 10초" },
-            { "FLY TO A SURVEY SITE", "탐사 지점으로 이동하세요" },
+            { "FLY TO A SURVEY SITE", "탐사 지점 이동" },
             { "CONFIRM P2 LEVER READY", "P2 레버 확인" },
             { "COMMIT LOADS", "부하 COMMIT" },
 
@@ -334,12 +334,12 @@ namespace Houston.P1
             { "FLIGHT CONTROLS OFFLINE - SEE PANEL R-3", "조종 꺼짐 · R-3 패널 확인" },
             { "NO ACTIVE FAULT", "현재 오류 없음" },
             { "READ FAULT FIRST", "오류 먼저 확인" },
-            { "MANUAL ID REJECTED", "매뉴얼 번호가 틀렸습니다" },
+            { "MANUAL ID REJECTED", "매뉴얼 번호 불일치" },
             { "NAV BUS MAINTENANCE ENABLED", "NAV 버스 정비 모드" },
-            { "PHOTO AND SCAN REQUIRED", "촬영과 스캔이 필요합니다" },
+            { "PHOTO AND SCAN REQUIRED", "촬영·스캔 필요" },
             { "POWER LOST - DIAGNOSE AND RESTART", "전력 손실 · 확인 후 재시작" },
             { "NO INPUT NEEDED - HOLD SCAN AT THE SITE CONTROL SELECTED", "입력 불필요 · 지점에서 SCAN 길게" },
-            { "GRADE REJECTED", "등급이 틀렸습니다" },
+            { "GRADE REJECTED", "등급 불일치" },
             { "DRIFT - CHECK DEBRIS AND REQUEST REVISED ROUTE", "표류 중 · 새 항로 요청" },
             { "CLEAR INPUT - USE COMMIT / UPLINK", "입력 지우기 · COMMIT/UPLINK" },
             { "RETURN BURN ACTIVE - READ POWER FAULT", "귀환 분사 중 · 오류 확인" },
