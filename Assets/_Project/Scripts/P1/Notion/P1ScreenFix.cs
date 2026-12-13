@@ -1,4 +1,4 @@
-using System.Reflection;
+﻿using System.Reflection;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -68,7 +68,7 @@ namespace Houston.P1
         {
             for (int i = 0; i < 2; i++) FitPhoto(i);
             if (direction && direction.text.StartsWith("AIM:"))
-                direction.text = direction.text.Contains("PHOTO: --") ? "NO PHOTO" : "PHOTO SAVED";
+                direction.text = "";   // 아래 상태 줄과 같은 말이 두 번 나오고 화면 장식 줄과 겹쳐서 비움 (12/13 빌드 확인)
         }
 
         void FitPhoto(int i)

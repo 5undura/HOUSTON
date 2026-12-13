@@ -268,7 +268,7 @@ namespace Houston.P1
         {
             // SEQ 01 위치 확인
             { "CURRENT SECTOR: --", "현재 구역: --" },
-            { "ENTER SECTOR FROM CONTROL", "관제가 알려 준 구역 입력" },
+            { "ENTER SECTOR FROM CONTROL", "현재 위치 미확인" },
             { "COORDINATE INPUT NOT CONNECTED", "좌표 입력칸 연결 안 됨" },
             { "NAV CONFIG INCOMPLETE", "항법 설정 미완료" },
             { "TAKE AN OBSERVATION PHOTO FIRST", "관측 사진 먼저" },
@@ -308,7 +308,7 @@ namespace Houston.P1
             { "MOVING", "이동 중" },
             { "READY", "조종 가능" },
             { "LOCKED", "조종 잠김" },
-            { "SEE PANEL R-3", "R-3 패널 확인" },
+            { "SEE PANEL R-3", "R-3 패널 이상" },
             { "POWER LOST", "전력 손실" },
             { "CLEAR", "장애물 없음" },
 
@@ -331,7 +331,7 @@ namespace Houston.P1
             { "COMMIT LOADS", "부하 COMMIT" },
 
             // 메시지
-            { "FLIGHT CONTROLS OFFLINE - SEE PANEL R-3", "조종 꺼짐 · R-3 패널 확인" },
+            { "FLIGHT CONTROLS OFFLINE - SEE PANEL R-3", "조종 꺼짐 · R-3 이상" },
             { "NO ACTIVE FAULT", "현재 오류 없음" },
             { "READ FAULT FIRST", "오류 먼저 확인" },
             { "MANUAL ID REJECTED", "매뉴얼 번호 불일치" },
@@ -367,7 +367,7 @@ namespace Houston.P1
             { "COMMITTED - CONFIRM UPLINK WHEN CONTROL IS READY", "확정 완료 · 준비되면 UPLINK" },
             { "COUNT WITH CONTROL - RESTART ON GO", "관제와 카운트 · GO에 재시작" },
             { "READ POWER FAULT FIRST", "전력 오류 먼저 확인" },
-            { "POWER RESTORED - REPORT SURVEY", "전력 복구 · 탐사 결과 보고" },
+            { "POWER RESTORED - REPORT SURVEY", "전력 복구" },
             { "COMMIT LOADS AND CONFIRM UPLINK", "부하 확정 후 UPLINK" },
             { "EARLY - CONFIRM UPLINK AGAIN", "너무 빠름 · UPLINK 다시" },
             { "MISSED - CONFIRM UPLINK AGAIN", "타이밍 놓침 · UPLINK 다시" },
@@ -380,8 +380,8 @@ namespace Houston.P1
             { "IN TRANSIT", "이동 중" },
             { "SITE IMAGE RECORDED", "지점 이미지 기록됨" },
             { "NO SURVEY SITE - FLY TO SITE COORDINATES", "탐사 지점 아님 · 좌표로 이동" },
-            { "SURFACE SCAN COMPLETE - REPORT IMAGE AND DATA", "스캔 완료 · 사진과 수치 보고" },
-            { "REPORT SAMPLE AND APPROACH SPEED", "측정값·속도 보고" },
+            { "SURFACE SCAN COMPLETE - REPORT IMAGE AND DATA", "스캔 완료" },
+            { "REPORT SAMPLE AND APPROACH SPEED", "측정값 · 속도" },
             { "TAKE A SITE PHOTO FIRST", "지점 사진 먼저" },
             { "PRECISION SCAN FAILED - SITE NOT SUITABLE", "정밀 스캔 실패 · 부적합" },
             { "PRECISION SCAN COMPLETE - RELAY ID CODE TO CONTROL", "정밀 스캔 완료 · 코드 전달" },
@@ -391,7 +391,7 @@ namespace Houston.P1
 
             // 확정안 SEQ06 행성 B
             { "PLANET B FINAL DATA", "행성 B 최종 데이터" },
-            { "HOLD SCAN 10 S FOR PLANET SCAN", "SCAN 10초 누르기" },
+            { "HOLD SCAN 10 S FOR PLANET SCAN", "SCAN 10초" },
             { "PLANET SCAN COMPLETE - RELAY DATA AND ID CODE", "스캔 완료 · 수치와 코드 전달" },
             { "PHOTO, THEN HOLD SCAN 10 S", "촬영 후 SCAN 10초" },
             { "RELAY CODE, THEN MOVE TO START RETURN", "코드 전달 후 MOVE로 귀환" },
@@ -401,7 +401,7 @@ namespace Houston.P1
             { "DIRECT RETURN UNAVAILABLE - MANUAL NAVIGATION", "직접 귀환 불가 · 수동 비행" },
             { "FOLLOW CONTROL WAYPOINTS", "관제 경유지대로 비행" },
             { "WAYPOINT 02 NEXT", "다음 경유지 02" },
-            { "PRESS REBOOT", "REBOOT 누르기" },
+            { "PRESS REBOOT", "REBOOT 대기" },
             { "EDGE OF CHART - HOLD POSITION", "항로 밖 · 위치 유지" },
             { "WAYPOINT 01 COMPLETE", "경유지 01 통과" },
             { "WAYPOINT 02 COMPLETE - REBOOT AVAILABLE", "경유지 02 통과 · 재부팅 가능" },
@@ -430,7 +430,7 @@ namespace Houston.P1
             { "PANEL R-3", "R-3 패널" },
             { "GO - REBOOT", "GO - 재부팅" },
             { "GO - RESTART", "GO - 재시작" },
-            { "SIGNAL LOST?", "두절?" },
+            { "SIGNAL LOST?", "신호 두절" },
             { "CONTROL SIGNAL LOST?", "관제 신호 두절?" },
             { "END MISSION", "임무 종료" },
             { "END", "종료" },
@@ -439,7 +439,7 @@ namespace Houston.P1
 
             // 화면 아래 안내
             { "1 NAV   2 CAMERA   3 SYSTEM PC   4 REPAIR      ·      CLICK THE CONTROLS IN FRONT OF YOU",
-              "1 항법   2 카메라   3 시스템 PC   4 수리      ·      앞에 있는 장치를 클릭하세요" },
+              "1 항법   2 카메라   3 시스템 PC   4 수리" },
             { "1 NAV   2 CAM   3 PC   4 REPAIR", "1 항법   2 카메라   3 PC   4 수리" },
         };
 
@@ -466,7 +466,7 @@ namespace Houston.P1
             (R(@"^FLIGHT: (.+)$"),                              m => "비행: " + Sub(m.Groups[1].Value)),
             (R(@"^ACTIVE FAULT: (.+)$"),                        m => "현재 오류: " + Sub(m.Groups[1].Value)),
             (R(@"^FAULT: (.+)$"),                               m => "오류: " + Sub(m.Groups[1].Value)),
-            (R(@"^FAULT (.+) - REPORT TO CONTROL$"),            m => $"오류 {Sub(m.Groups[1].Value)} · 관제에 보고"),
+            (R(@"^FAULT (.+) - REPORT TO CONTROL$"),            m => $"오류 {Sub(m.Groups[1].Value)}"),
             (R(@"^FAULT (.+)$"),                                m => "오류 " + Sub(m.Groups[1].Value)),
             (R(@"^SEQ (\d+) / (\w+)$"),                         m => $"SEQ {m.Groups[1].Value} / {Stage(m.Groups[2].Value)}"),
             (R(@"^ENDING (\d+)  EARTH RETURN$"),                m => $"엔딩 {m.Groups[1].Value}  지구 귀환"),
@@ -493,7 +493,7 @@ namespace Houston.P1
             (R(@"^HEADING (NORTH|EAST|SOUTH|WEST)$"),           m => "방향: " + Dir(m.Groups[1].Value)),
             (R(@"^TURNING (NORTH|EAST|SOUTH|WEST)$"),           m => Dir(m.Groups[1].Value) + "쪽으로 회전 중"),
             (R(@"^SURVEY SITE (\d+) - PHOTO AND SCAN$"),        m => $"탐사 지점 {m.Groups[1].Value} · 촬영·스캔"),
-            (R(@"^SITE (.+) - DESCRIBE TO CONTROL$"),           m => Site(m.Groups[1].Value) + " 보고"),
+            (R(@"^SITE (.+) - DESCRIBE TO CONTROL$"),           m => Site(m.Groups[1].Value)),
             (R(@"^PHOTO SAVED: (UP|RIGHT|DOWN|LEFT)$"),         m => "사진 저장됨"),
             (R(@"^POS (.+)$"),                                  m => "위치 " + m.Groups[1].Value),
             (R(@"^PHOTO: (.+)$"),                               m => "사진: " + (m.Groups[1].Value == "--" ? "없음" : m.Groups[1].Value == "SAVED" ? "저장됨" : m.Groups[1].Value)),

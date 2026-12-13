@@ -173,7 +173,7 @@ namespace Houston.P2
             if (skin) art = title == "HOUSTON" ? skin.logo : pilotLost ? skin.GetLabel("End_ShipLost") : ending ? skin.GetLabel("End_SignalLost") : null;
             titleImage.enabled = art; titleImage.sprite = art;
             titleText.text = art ? "" : title;
-            subText.text = art && ending ? "" : art ? sub.Replace("0명 탑승 중 · ", "") : sub;   // 로고·엔딩 이미지에 이미 들어 있는 글은 빼기
+            subText.text = art && ending ? "" : art ? System.Text.RegularExpressions.Regex.Replace(sub, @"^0명 탑승 중\s*·\s*", "") : sub;   // 로고·엔딩 이미지에 이미 들어 있는 글은 빼기
             Band(subText.rectTransform, art ? 0.34f : 0.44f, art ? 0.41f : 0.52f);
             bodyText.text = body;
             screenArt.enabled = skin && skin.keyArt;

@@ -53,7 +53,7 @@ namespace Houston
             Card(cr, new Vector2(-210, 0), skin ? skin.cardP1 : null, skin ? skin.cardP1Hover : null, () => Go(p1Scene));
             Card(cr, new Vector2(210, 0), skin ? skin.cardP2 : null, skin ? skin.cardP2Hover : null, () => Go(p2Scene));
 
-            var nr = HoustonUI.Rect(c, "Note", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-400, 70), new Vector2(400, 96));
+            var nr = HoustonUI.Rect(c, "Note", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-400, 36), new Vector2(400, 62));
             HoustonUI.LabelOrImage(nr, "서로의 화면은 보지 않고, 목소리로만.", "Note", 16, HoustonUI.PhosphorDim, TextAnchor.MiddleCenter, 22).transform.SetParent(nr, false);
             var qb = HoustonUI.Button(c, "종료", Vector2.zero, new Vector2(130, 44), 18, Quit, "Quit");
             var qr = (RectTransform)qb.transform; qr.anchorMin = qr.anchorMax = new Vector2(1, 0); qr.anchoredPosition = new Vector2(-90, 40);

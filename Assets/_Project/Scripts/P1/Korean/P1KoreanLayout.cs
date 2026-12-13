@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -164,7 +164,7 @@ namespace Houston.P1
                 else if (l.Length > 0) body.Add(l);
             }
             if (body.Count == 0) return input;
-            if (body[0] == "SYSTEM STANDBY") { o.Add(tr(body[0])); o.Add("위치 확인 대기"); return input; }
+            if (body[0] == "SYSTEM STANDBY") { o.Add(tr(body[0])); o.Add("위치 미확인"); return input; }
 
             string last = body[body.Count - 1];
             if (last.StartsWith("SYNC ") || last == "GO - REBOOT")   // 카운트 중에는 카운트만
@@ -180,7 +180,7 @@ namespace Houston.P1
                 bool plain = !msg.Contains("REJECTED") && !msg.StartsWith("STEP ");   // 다른 알림이 끼어들어 쪽이 갈라지지 않게
                 o.Add("SX6543");
                 o.Add(plain ? "주전원 차단" : msg.Contains("REJECTED") ? "각도 틀림" : tr(msg));
-                o.Add("4번 패널로");
+                o.Add("4번 패널");
                 return null;
             }
 
@@ -189,13 +189,13 @@ namespace Houston.P1
                 string note = body[body.Count - 1];
                 if (body[4] == "CONFIRM P2 LEVER READY")   // 확정했으면 다음에 누를 것만
                 {
-                    o.Add(note.StartsWith("EARLY") ? "너무 빨랐음" : "배분 확정됨"); o.Add("관제 준비되면"); o.Add("E 한 번 더");
+                    o.Add(note.StartsWith("EARLY") ? "너무 빨랐음" : "배분 확정됨"); o.Add("관제 대기"); o.Add("E 실행");
                     return null;
                 }
                 if (body[3].StartsWith("TOTAL 20/20"))
                 {
                     bool wrong = note.StartsWith("COMMIT REJECTED");
-                    o.Add("합계 20/20"); o.Add(wrong ? "배분이 틀림" : "E 눌러 확정"); o.Add(wrong ? "관제에 확인" : "");
+                    o.Add("합계 20/20"); o.Add(wrong ? "배분 틀림" : "E 확정"); o.Add("");
                     return input != null && input.TrimEnd('_', ' ') != ">" ? input : null;
                 }
                 // 기획 SEQ 07·08: SX3852 귀환 연료 부족. PR-20은 관제가 펼칠 수칙 번호
@@ -220,7 +220,7 @@ namespace Houston.P1
         static void AddMessage(List<string> body, int i, List<string> o, Func<string, string> tr)
         {
             string l = body[i];
-            string s = l.StartsWith("FAULT ") && l.EndsWith(" - REPORT TO CONTROL") ? "관제에 보고" : tr(l);   // 오류 이름은 첫 줄에 있다
+            string s = l.StartsWith("FAULT ") && l.EndsWith(" - REPORT TO CONTROL") ? "보고 대기" : tr(l);   // 오류 이름은 첫 줄에 있다
             if (!o.Contains(s)) o.Add(s);
         }
 
@@ -229,7 +229,7 @@ namespace Houston.P1
             if (src[0] == "PANEL R-3  POWER OFF")   // 전원부터 켜야 배선이 된다 (플레이 테스트: 전원 버튼을 몰라 배선이 안 됨)
             {
                 o.Add("R-3 전원 꺼짐"); o.Add("");
-                o.Add("왼쪽 위 초록 버튼"); o.Add("먼저 누르세요");
+                o.Add("전원: 왼쪽 위"); o.Add("");
                 return;
             }
             var wires = new List<string>();
