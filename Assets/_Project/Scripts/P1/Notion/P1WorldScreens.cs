@@ -23,6 +23,9 @@ namespace Houston.P1
         RawImage endingArt;
         float hintTimer = 12f;
         CanvasGroup hintGroup;
+        P1BasicControls controls;
+        Image reticle;
+        GameObject focusHint, operateHint, releaseHint;
         P1Ending shownEnding;
         TMP_FontAsset font;
 
@@ -191,18 +194,28 @@ namespace Houston.P1
         {
             var c = HoustonUI.Canvas("P1_Overlay", 5);
             // 2026-12-13 사용자: 문장 안내가 AI 말투·PPT 배치 같음 → 오른쪽 아래 작은 키캡 + 한 단어 (처음 몇 초만)
+            controls = FindAnyObjectByType<P1BasicControls>();
+            var center = Vector2.one * .5f;
+            var dot = HoustonUI.Rect(c.transform, "Aim", center, center, Vector2.one * -2f, Vector2.one * 2f);
+            reticle = dot.gameObject.AddComponent<Image>();
+            reticle.raycastTarget = false;
+            reticle.color = Green;
             var hr = HoustonUI.Rect(c.transform, "Keys", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-560, 24), new Vector2(-30, 52));
             var hgroup = hr.gameObject.AddComponent<CanvasGroup>(); hgroup.blocksRaycasts = false; hgroup.interactable = false;
             var hl = hr.gameObject.AddComponent<HorizontalLayoutGroup>(); hl.childAlignment = TextAnchor.MiddleRight; hl.spacing = 18;
             hl.childControlWidth = hl.childControlHeight = false; hl.childForceExpandWidth = hl.childForceExpandHeight = false;
             var soft = new Color(0.86f, 0.93f, 0.88f, 1f);
-            foreach (var (k, l) in new[] { ("1", "항법"), ("2", "카메라"), ("3", "PC"), ("4", "수리") })
+            foreach (var (k, l) in new[] { ("E / 좌클릭", "패널 고정"), ("좌클릭", "조작"), ("우클릭", "해제") })
             {
                 var item = new GameObject("Key " + k, typeof(RectTransform)); item.transform.SetParent(hr, false);
+                if (k == "우클릭") releaseHint = item;
+                else if (k == "좌클릭") operateHint = item;
+                else focusHint = item;
+                float width = k.Length * 16f + 12f;
                 var ir0 = (RectTransform)item.transform;
                 var cap = new GameObject("Cap", typeof(RectTransform), typeof(Image)).GetComponent<Image>(); cap.transform.SetParent(ir0, false);
                 cap.color = new Color(soft.r, soft.g, soft.b, 0.5f); cap.raycastTarget = false;
-                var cr = cap.rectTransform; cr.anchorMin = cr.anchorMax = new Vector2(0, 0.5f); cr.sizeDelta = new Vector2(26, 26); cr.anchoredPosition = new Vector2(13, 0);
+                var cr = cap.rectTransform; cr.anchorMin = cr.anchorMax = new Vector2(0, 0.5f); cr.sizeDelta = new Vector2(width, 26); cr.anchoredPosition = new Vector2(width * .5f, 0);
                 var fill = new GameObject("Fill", typeof(RectTransform), typeof(Image)).GetComponent<Image>(); fill.transform.SetParent(cr, false);
                 fill.color = new Color(0.03f, 0.05f, 0.04f, 0.85f); fill.raycastTarget = false;
                 fill.rectTransform.anchorMin = Vector2.zero; fill.rectTransform.anchorMax = Vector2.one; fill.rectTransform.offsetMin = Vector2.one; fill.rectTransform.offsetMax = -Vector2.one;
@@ -211,9 +224,10 @@ namespace Houston.P1
                 kt.rectTransform.anchorMin = Vector2.zero; kt.rectTransform.anchorMax = Vector2.one; kt.rectTransform.offsetMin = kt.rectTransform.offsetMax = Vector2.zero;
                 var lt = new GameObject("L", typeof(RectTransform), typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>(); lt.transform.SetParent(ir0, false);
                 lt.font = font; lt.text = l; lt.fontSize = 17; lt.color = new Color(soft.r, soft.g, soft.b, 0.8f); lt.alignment = TextAlignmentOptions.MidlineLeft; lt.raycastTarget = false;
-                lt.rectTransform.anchorMin = Vector2.zero; lt.rectTransform.anchorMax = Vector2.one; lt.rectTransform.offsetMin = new Vector2(34, 0); lt.rectTransform.offsetMax = Vector2.zero;
+                lt.rectTransform.anchorMin = Vector2.zero; lt.rectTransform.anchorMax = Vector2.one; lt.rectTransform.offsetMin = new Vector2(width + 8f, 0); lt.rectTransform.offsetMax = Vector2.zero;
                 lt.textWrappingMode = TextWrappingModes.NoWrap; lt.overflowMode = TextOverflowModes.Overflow;
-                ir0.sizeDelta = new Vector2(34 + 18 * l.Length, 28);
+                if (item == focusHint) hint = lt;
+                ir0.sizeDelta = new Vector2(width + 8f + 18 * (item == focusHint ? 11 : l.Length), 28);
             }
             hintGroup = hgroup;
             // 엔딩 카드
@@ -288,7 +302,16 @@ namespace Houston.P1
             }
 
             hintTimer -= Time.unscaledDeltaTime;
-            if (hintGroup) hintGroup.alpha = Mathf.Clamp01(hintTimer / 2f);
+            bool guiding = controls && controls.isActiveAndEnabled && !HoustonPauseMenu.Paused &&
+                !s.AwaitingApproval && s.Ending == P1Ending.None;
+            bool locked = guiding && controls.HasFocus;
+            reticle.enabled = guiding && !locked && Cursor.lockState == CursorLockMode.Locked;
+            bool aimed = reticle.enabled && controls.AimedLabel != null;
+            focusHint.SetActive(!locked);
+            operateHint.SetActive(locked);
+            releaseHint.SetActive(locked);
+            hint.text = aimed ? controls.AimedLabel : "패널 고정";
+            hintGroup.alpha = !guiding ? 0f : locked || aimed ? 1f : Mathf.Clamp01(hintTimer / 2f);
 
             if (s.Ending != P1Ending.None && s.Ending != shownEnding)
             {

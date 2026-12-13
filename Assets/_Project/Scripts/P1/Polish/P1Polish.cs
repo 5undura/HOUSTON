@@ -8,7 +8,7 @@ namespace Houston.P1
 {
     /// <summary>
     /// P1 조종실 다듬기. 이아연 님의 P1 코드·씬 파일은 건드리지 않고, 조종실 씬이 열리면 실행 중에만 자동으로 붙는다.
-    /// - 시점 전환(1~4 키)을 즉시 컷 대신 부드럽게 돌리고, 의자 도는 소리
+    /// - 패널 선택 시 해당 장치의 조작 시점으로 부드럽게 회전
     /// - 3D 버튼(P1WorldButton)을 누르면 눌림 + 딸깍 소리
     /// - 배경 웅웅거림, ESC 일시정지 메뉴(시작 화면으로/종료)
     /// </summary>
@@ -33,7 +33,7 @@ namespace Houston.P1
             var hub = controls.GetComponent<P1PressFeedback>(); if (!hub) hub = controls.gameObject.AddComponent<P1PressFeedback>();
             hub.HookAll();
             var menu = HoustonPauseMenu.Ensure(controls.gameObject);
-            menu.showMouseAndMotion = false;
+            menu.showMouseAndMotion = false; // P1PauseOptions에서 감도와 흔들림을 배치한다.
             P1ShipAtmosphere.Attach(Object.FindAnyObjectByType<P1Mission>());
             P1ScreenFix.Attach(Object.FindAnyObjectByType<P1Mission>());   // 플레이 테스트: NAV 좌표 글자 잘림·사진 찌그러짐·AIM 표시
             P1WorldScreens.Attach(Object.FindAnyObjectByType<P1Mission>());   // 왼쪽 위 보조 패널 대신 실제 모니터에 표시

@@ -38,6 +38,7 @@ namespace Houston.P1
 
         P1Mission mission;
         Camera cam;
+        P1BasicControls controls;
         readonly List<Glow> glows = new List<Glow>();
         readonly Dictionary<Transform, Glow> byRoot = new Dictionary<Transform, Glow>();
         readonly Dictionary<Texture, Material> materials = new Dictionary<Texture, Material>();
@@ -66,6 +67,7 @@ namespace Houston.P1
         void Start()
         {
             cam = Camera.main;
+            controls = cam ? cam.GetComponent<P1BasicControls>() : null;
             shader = Shader.Find("Sprites/Default");   // 항상 빌드에 들어가는 셰이더
             if (!cam || !shader) { enabled = false; return; }
             block = new MaterialPropertyBlock();
@@ -119,7 +121,7 @@ namespace Houston.P1
             if (EventSystem.current && EventSystem.current.IsPointerOverGameObject()) return null;
             if (!Physics.Raycast(cam.ScreenPointToRay(mouse.position.ReadValue()), out var hit, 6f)) return null;
             var b = hit.collider.GetComponentInParent<P1WorldButton>();
-            return b && byRoot.TryGetValue(b.transform, out var g) ? g : null;
+            return b && controls && controls.CanOperate(b.transform) && byRoot.TryGetValue(b.transform, out var g) ? g : null;
         }
 
         void LateUpdate()

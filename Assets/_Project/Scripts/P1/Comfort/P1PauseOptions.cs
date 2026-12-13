@@ -19,10 +19,11 @@ namespace Houston.P1
 
         static readonly string[,] Help =
         {
-            { "1  2  3  4", "항법 · 카메라 · 시스템 PC · 수리 패널 보기" },
+            { "마우스", "둘러보기" },
+            { "E / 좌클릭", "패널 고정" },
+            { "우클릭", "시점 고정 해제" },
             { "클릭", "버튼 누르기, 노브 돌리기, 전선 고르기" },
-            { "누르고 있기", "SCAN 정밀 탐사" },
-            { "끌기", "수리 패널 전력 슬라이더" },
+            { "길게 / 끌기", "SCAN 정밀 탐사 / 전력 슬라이더 조절" },
             { "ESC", "메뉴 열기 / 닫기" },
         };
 
@@ -129,23 +130,28 @@ namespace Houston.P1
             Retext(bright, "화면 밝기", 22f, TextAlignmentOptions.MidlineLeft);
             Value(bright, v => Mathf.Abs(v) < 0.08f ? "기본" : (v > 0f ? "+" : "-") + Mathf.RoundToInt(Mathf.Abs(v) * 10f));
 
-            var motion = HoustonUI.Toggle(c, "흔들림", new Vector2(-30f, 98f), HoustonSettings.ReduceMotion, v => HoustonSettings.ReduceMotion = v).transform;
+            var mouse = HoustonUI.Slider(c, "마우스 감도", new Vector2(-30f, 98f), 0.25f, 2.5f,
+                HoustonSettings.MouseScale, v => HoustonSettings.MouseScale = v).transform.parent;
+            Retext(mouse, "마우스 감도", 22f, TextAlignmentOptions.MidlineLeft);
+            Value(mouse, v => Mathf.RoundToInt(v * 100f) + "%");
+
+            var motion = HoustonUI.Toggle(c, "흔들림", new Vector2(-30f, 50f), HoustonSettings.ReduceMotion, v => HoustonSettings.ReduceMotion = v).transform;
             Retext(motion, "화면 흔들림 줄이기", 22f, TextAlignmentOptions.MidlineLeft);
 
             var size = new Vector2(270f, 50f);
-            Retext(Place(c, "Button_계속하기", new Vector2(-145f, 34f), size), "계속하기", 22f, TextAlignmentOptions.Center);
-            var restart = HoustonUI.Button(c, "처음부터", new Vector2(145f, 34f), size, 22, Restart).transform;
+            Retext(Place(c, "Button_계속하기", new Vector2(-145f, -8f), size), "계속하기", 22f, TextAlignmentOptions.Center);
+            var restart = HoustonUI.Button(c, "처음부터", new Vector2(145f, -8f), size, 22, Restart).transform;
             restartLabel = Retext(restart, "처음부터", 22f, TextAlignmentOptions.Center);
-            Retext(Place(c, "Button_시작 화면으로", new Vector2(-145f, -28f), size), "시작 화면으로", 22f, TextAlignmentOptions.Center);
-            Retext(Place(c, "Button_종료", new Vector2(145f, -28f), size), "종료", 22f, TextAlignmentOptions.Center);
+            Retext(Place(c, "Button_시작 화면으로", new Vector2(-145f, -68f), size), "시작 화면으로", 22f, TextAlignmentOptions.Center);
+            Retext(Place(c, "Button_종료", new Vector2(145f, -68f), size), "종료", 22f, TextAlignmentOptions.Center);
 
             // 조작 방법
-            var line = HoustonUI.Rect(c, "HelpLine", Vector2.one * 0.5f, Vector2.one * 0.5f, new Vector2(-320f, -77f), new Vector2(320f, -75f));
+            var line = HoustonUI.Rect(c, "HelpLine", Vector2.one * 0.5f, Vector2.one * 0.5f, new Vector2(-320f, -110f), new Vector2(320f, -108f));
             var li = line.gameObject.AddComponent<Image>(); li.color = HoustonUI.PhosphorDim; li.raycastTarget = false;
-            Text(Row(c, "HelpTitle", -100f, -320f, 320f), "조작 방법", 22f, TextAlignmentOptions.Center, HoustonUI.Phosphor);
+            Text(Row(c, "HelpTitle", -132f, -320f, 320f), "조작 방법", 22f, TextAlignmentOptions.Center, HoustonUI.Phosphor);
             for (int i = 0; i < Help.GetLength(0); i++)
             {
-                float y = -136f - i * 32f;
+                float y = -164f - i * 26f;
                 Text(Row(c, "HelpKey", y, -290f, -150f), Help[i, 0], 20f, TextAlignmentOptions.MidlineLeft, HoustonUI.Phosphor);
                 Text(Row(c, "HelpText", y, -135f, 340f), Help[i, 1], 20f, TextAlignmentOptions.MidlineLeft, new Color(0.62f, 1f, 0.7f, 0.8f));
             }

@@ -1,11 +1,8 @@
 using System.Collections.Generic;
-using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
-using UnityEngine.UI;
-#if ENABLE_INPUT_SYSTEM
 using UnityEngine.InputSystem;
-#endif
+using UnityEngine.UI;
 
 namespace Houston.P1
 {
@@ -13,139 +10,180 @@ namespace Houston.P1
     [RequireComponent(typeof(Camera))]
     public sealed class P1BasicControls : MonoBehaviour
     {
-        [Header("Panel views (Transform rotation only)")]
-        [SerializeField] private Transform navigationView;  // 1
-        [SerializeField] private Transform externalCameraView;  // 2
-        [SerializeField] private Transform systemPcView;  // 3
-        [SerializeField] private Transform repairView;  // 4
-
-        [Header("3D button picking")]
-        [SerializeField, Min(0.1f)] private float clickDistance = 8f;
+        [Header("Station camera angles")]
+        [SerializeField] private Transform navigationView;
+        [SerializeField] private Transform externalCameraView;
+        [SerializeField] private Transform systemPcView;
+        [SerializeField] private Transform repairView;
+        [SerializeField, Min(.01f)] private float degreesPerPixel = .12f;
+        [SerializeField, Range(10, 89)] private float pitchLimit = 80f;
+        [SerializeField, Min(.1f)] private float clickDistance = 8f;
         [SerializeField] private LayerMask clickLayers = Physics.DefaultRaycastLayers;
 
-        private Camera playerCamera;
         private readonly List<RaycastResult> uiHits = new List<RaycastResult>();
+        private readonly P1PanelTarget[] panels = new P1PanelTarget[4];
+        private Camera pilot;
+        private P1Mission mission;
+        private P1ViewSmoother smoother;
+        private P1PanelTarget focused;
+        private P1PanelTarget aimed;
+        private float yaw, pitch;
+        private bool waitForRelease, aligned;
+        private int ignoreFrame = -1;
+
+        public bool HasFocus => focused != null;
+        private bool ModalOpen => mission && mission.State != null &&
+            (mission.State.AwaitingApproval || mission.State.Stage == P1Stage.Ending);
+        public bool CanOperate(Transform part) => focused && aligned && !waitForRelease &&
+            !HoustonPauseMenu.Paused && !ModalOpen && part && part.IsChildOf(focused.transform);
+
+        public Transform FocusedView => focused ? focused.View : null;
+        public string AimedLabel => aimed ? aimed.Label : null;
 
         private void Awake()
         {
-            playerCamera = GetComponent<Camera>();
+            pilot = GetComponent<Camera>();
+            mission = FindAnyObjectByType<P1Mission>();
+            Bind(0, navigationView, "P1_NavConsole_01", "항법");
+            Bind(1, externalCameraView, "P1_CameraPanel_01", "카메라");
+            Bind(2, systemPcView, "P1_SystemPC_01", "시스템 PC");
+            Bind(3, repairView, "P1_RepairPanel_01", "수리");
+            if (externalCameraView) transform.rotation = externalCameraView.rotation;
+            ReadAngles();
+        }
 
-            // Start facing the external-camera panel, if it is assigned.
-            if (externalCameraView != null)
-                transform.rotation = externalCameraView.rotation;
+        private void Bind(int index, Transform view, string model, string label)
+        {
+            var root = GameObject.Find(model);
+            if (!root || !view) return;
+            var target = root.GetComponent<P1PanelTarget>();
+            if (!target) target = root.AddComponent<P1PanelTarget>();
+            target.Bind(this, view, label);
+            panels[index] = target;
+        }
 
-#if !ENABLE_INPUT_SYSTEM && !ENABLE_LEGACY_INPUT_MANAGER
-            Debug.LogWarning("[HOUSTON P1] No Unity input backend is active.", this);
-#endif
+        private void OnEnable()
+        {
+            HoustonPauseMenu.PausedChanged += PauseChanged;
+            if (Application.isFocused && !HoustonPauseMenu.Paused) SetCursor(false);
+        }
+
+        private void OnDisable()
+        {
+            HoustonPauseMenu.PausedChanged -= PauseChanged;
+            focused = aimed = null;
+            ReadAngles();
+            SetCursor(true);
+        }
+
+        private void PauseChanged(bool paused) => ignoreFrame = Time.frameCount;
+
+        private static void SetCursor(bool pointer)
+        {
+            Cursor.lockState = pointer ? CursorLockMode.None : CursorLockMode.Locked;
+            Cursor.visible = pointer;
+        }
+
+        private void ReadAngles()
+        {
+            yaw = transform.eulerAngles.y;
+            pitch = Mathf.DeltaAngle(0f, transform.eulerAngles.x);
         }
 
         private void Update()
         {
-            // The same number keys also type coordinates into the navigation PC.
-            int viewKey = IsTypingInInputField() ? 0 : ReadViewKey();
-            if (viewKey != 0)
+            if (HoustonPauseMenu.Paused || Time.frameCount == ignoreFrame) return;
+            if (ModalOpen)
             {
-                LookAtPanel(viewKey);
-                return; // Don't click a different panel in the same frame.
-            }
-
-            if (!ReadClick(out Vector2 pointerPosition) || IsOverUi(pointerPosition))
+                focused = aimed = null;
+                SetCursor(true);
                 return;
-
-            Ray ray = playerCamera.ScreenPointToRay(pointerPosition);
-            if (!Physics.Raycast(ray, out RaycastHit hit, clickDistance, clickLayers,
-                    QueryTriggerInteraction.Ignore))
-                return;
-
-            // The collider can be on the button itself or on a child of it.
-            P1WorldButton button = hit.collider.GetComponentInParent<P1WorldButton>();
-            if (button != null)
-                button.Press();
-        }
-
-        private static bool IsTypingInInputField()
-        {
-            EventSystem events = EventSystem.current;
-            GameObject selected = events != null ? events.currentSelectedGameObject : null;
-            TMP_InputField field = selected != null ? selected.GetComponentInParent<TMP_InputField>() : null;
-            return field != null && field.isFocused;
-        }
-
-        private bool IsOverUi(Vector2 pointerPosition)
-        {
-            EventSystem events = EventSystem.current;
-            if (events == null)
-                return false;
-
-            var pointer = new PointerEventData(events) { position = pointerPosition };
-            events.RaycastAll(pointer, uiHits);
-            // Only UI in front of the world should consume world clicks.
-            // Decoration (including the camera's RawImage) should have Raycast Target off.
-            bool overUi = uiHits.Count > 0 && uiHits[0].module is GraphicRaycaster;
-            uiHits.Clear();
-            return overUi;
-        }
-
-        private void LookAtPanel(int viewKey)
-        {
-            Transform view;
-            switch (viewKey)
-            {
-                case 1: view = navigationView; break;
-                case 2: view = externalCameraView; break;
-                case 3: view = systemPcView; break;
-                case 4: view = repairView; break;
-                default: return;
             }
-
-            if (view == null)
+            if (HasFocus && !aligned)
             {
-                Debug.LogWarning($"[HOUSTON P1] View {viewKey} is not assigned.", this);
+                if (smoother) aligned = smoother.TurnTo(focused.View.rotation);
+                else
+                {
+                    transform.rotation = focused.View.rotation;
+                    aligned = true;
+                }
+            }
+            if (HasFocus && aligned) transform.rotation = focused.View.rotation;
+            if (!Application.isFocused) return;
+            var mouse = Mouse.current;
+            if (mouse == null) return;
+            bool click = mouse.leftButton.wasPressedThisFrame;
+            if (HasFocus)
+            {
+                if (mouse.rightButton.wasPressedThisFrame) { LeavePanel(); return; }
+                if (!mouse.leftButton.isPressed) waitForRelease = false;
+                if (!waitForRelease && aligned && click) PressAt(mouse.position.ReadValue());
                 return;
             }
 
-            // The player stays in the same place; only the viewing angle changes.
-            transform.rotation = view.rotation;
+            if (Cursor.lockState != CursorLockMode.Locked)
+            {
+                if (click) SetCursor(false);
+                return;
+            }
+            Vector2 delta = mouse.delta.ReadValue() * (degreesPerPixel * HoustonSettings.MouseScale);
+            yaw = Mathf.Repeat(yaw + delta.x, 360f);
+            pitch = Mathf.Clamp(pitch - delta.y, -pitchLimit, pitchLimit);
+            transform.rotation = Quaternion.Euler(pitch, yaw, 0f);
+            aimed = AimedPanel();
+            if (click || (Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame))
+                FocusAimedPanel();
         }
 
-        private static int ReadViewKey()
+        private P1PanelTarget AimedPanel()
         {
-#if ENABLE_INPUT_SYSTEM
-            Keyboard keyboard = Keyboard.current;
-            if (keyboard != null)
+            var ray = new Ray(transform.position, transform.forward);
+            float closest = clickDistance;
+            P1PanelTarget result = null;
+            foreach (var panel in panels)
             {
-                if (keyboard.digit1Key.wasPressedThisFrame) return 1;
-                if (keyboard.digit2Key.wasPressedThisFrame) return 2;
-                if (keyboard.digit3Key.wasPressedThisFrame) return 3;
-                if (keyboard.digit4Key.wasPressedThisFrame) return 4;
+                if (panel && panel.Hit(ray, out float distance) && distance <= closest)
+                { result = panel; closest = distance; }
             }
-#elif ENABLE_LEGACY_INPUT_MANAGER
-            if (Input.GetKeyDown(KeyCode.Alpha1)) return 1;
-            if (Input.GetKeyDown(KeyCode.Alpha2)) return 2;
-            if (Input.GetKeyDown(KeyCode.Alpha3)) return 3;
-            if (Input.GetKeyDown(KeyCode.Alpha4)) return 4;
-#endif
-            return 0;
+            return result;
         }
 
-        private static bool ReadClick(out Vector2 pointerPosition)
+        public bool FocusAimedPanel()
         {
-            pointerPosition = default;
-#if ENABLE_INPUT_SYSTEM
-            Mouse mouse = Mouse.current;
-            if (mouse != null && mouse.leftButton.wasPressedThisFrame)
+            if (!isActiveAndEnabled || HasFocus || HoustonPauseMenu.Paused || ModalOpen) return false;
+            focused = AimedPanel();
+            if (!focused) return false;
+            smoother = GetComponent<P1ViewSmoother>();
+            if (smoother && Quaternion.Angle(transform.rotation, focused.View.rotation) > 20f)
+                Houston.P2.P2Sfx.Play(Houston.P2.P2Sfx.Kind.Swivel, .7f);
+            aligned = false;
+            waitForRelease = Mouse.current != null && Mouse.current.leftButton.isPressed;
+            SetCursor(true);
+            return true;
+        }
+
+        public void LeavePanel()
+        {
+            if (!HasFocus) return;
+            if (EventSystem.current) EventSystem.current.SetSelectedGameObject(null);
+            focused = aimed = null;
+            ReadAngles();
+            SetCursor(false);
+        }
+
+        private void PressAt(Vector2 position)
+        {
+            var events = EventSystem.current;
+            if (events)
             {
-                pointerPosition = mouse.position.ReadValue();
-                return true;
+                uiHits.Clear();
+                events.RaycastAll(new PointerEventData(events) { position = position }, uiHits);
+                if (uiHits.Count > 0 && uiHits[0].module is GraphicRaycaster) return;
             }
-#elif ENABLE_LEGACY_INPUT_MANAGER
-            if (Input.GetMouseButtonDown(0))
-            {
-                pointerPosition = Input.mousePosition;
-                return true;
-            }
-#endif
-            return false;
+            if (!Physics.Raycast(pilot.ScreenPointToRay(position), out var hit, clickDistance,
+                    clickLayers, QueryTriggerInteraction.Ignore) || !CanOperate(hit.transform)) return;
+            var button = hit.collider.GetComponentInParent<P1WorldButton>();
+            if (button) button.Press();
         }
     }
 }

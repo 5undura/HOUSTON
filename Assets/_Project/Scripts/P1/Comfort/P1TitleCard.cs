@@ -25,6 +25,7 @@ namespace Houston.P1
         Func<bool> canOpen;
         P1WorldScreens screens;
         bool leaving;
+        P1BasicControls controls;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Init()
@@ -46,6 +47,8 @@ namespace Houston.P1
 
         void Awake()
         {
+            controls = FindAnyObjectByType<P1BasicControls>();
+            if (controls) controls.enabled = false;
             HoustonUI.EnsureEventSystem();
             var c = HoustonUI.Canvas("Title_UI", 150, transform).transform;   // 안내·엔딩 위, 일시정지(200) 아래
             group = c.gameObject.AddComponent<CanvasGroup>();
@@ -99,7 +102,11 @@ namespace Houston.P1
             }
             group.alpha -= Time.unscaledDeltaTime / FadeSeconds;
             if (group.alpha < 0.5f) group.blocksRaycasts = false;
-            if (group.alpha <= 0f) Destroy(gameObject);
+            if (group.alpha <= 0f)
+            {
+                if (controls) controls.enabled = true;
+                Destroy(gameObject);
+            }
         }
     }
 }

@@ -36,6 +36,7 @@ namespace Houston.P1
 
         P1Mission mission;
         Camera cam;
+        P1BasicControls controls;
         readonly Part[] sliders = new Part[4], knobs = new Part[3], switches = new Part[3];
         readonly bool[] powered = { true, true, true };
         bool ready, wasEmergency;
@@ -79,6 +80,7 @@ namespace Houston.P1
         {
             Active = this;
             cam = Camera.main;
+            controls = cam ? cam.GetComponent<P1BasicControls>() : null;
             if (EventField == null || !cam) { enabled = false; return; }
             foreach (var p in FindObjectsByType<P1RepairPart>(FindObjectsInactive.Include)) Read(p);
             for (int i = 0; i < 4; i++)
@@ -196,7 +198,7 @@ namespace Houston.P1
         void Drag()
         {
             var mouse = Mouse.current;
-            if (mouse == null || !Adjustable || HoustonPauseMenu.Paused) { bus = -1; return; }
+            if (mouse == null || !Adjustable || !controls || !controls.CanOperate(sliders[0].mesh)) { bus = -1; return; }
             Vector2 pointer = mouse.position.ReadValue();
             if (bus < 0)
             {

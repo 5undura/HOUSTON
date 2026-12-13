@@ -1,22 +1,14 @@
 using UnityEngine;
-using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 
 namespace Houston.P1
 {
-    /// <summary>
-    /// 의자에 앉은 사람의 눈처럼 보이게 한다.
-    /// - 1~4 시점마다 눈 위치·화각을 패널이 꽉 차게 맞추고, 약 0.5초에 걸쳐 방향과 함께 부드럽게 바꾼다 (화면 비율이 달라도 자동).
-    /// - 숨 쉬는 듯한 아주 작은 흔들림, 마우스를 따라 살짝 도는 시선.
-    /// - "화면 흔들림 줄이기"가 켜져 있으면 숨·시선 움직임을 끈다.
-    /// 방향 전환 자체는 원래 코드(P1BasicControls → P1ViewSmoother)를 그대로 쓴다. 여기서는 그 결과에 작은 각도만 더했다가
-    /// 다음 프레임에 빼고 돌려준다. 씬 파일은 그대로 두고 실행 중에만 붙는다.
-    /// </summary>
-    [DefaultExecutionOrder(2000)]   // P1ViewSmoother(1000) 다음
+    /// <summary>자유 시점에서는 기체 움직임을 살리고 패널 선택 시 화면 비율에 맞춰 구도를 고정한다.</summary>
+    [DefaultExecutionOrder(2000)]
     public sealed class P1HumanView : MonoBehaviour
     {
         public float turnTime = 0.55f;                     // 시점 전환 시간(초)
-        public float lookYaw = 3.5f, lookPitch = 1.4f;     // 마우스를 화면 끝까지 옮겼을 때 도는 각도
+        P1BasicControls controls;
         [System.NonSerialized] public Vector3 shipTilt;    // 기체가 기울어 생기는 각도 (P1ShipMotion이 매 프레임 넣음)
         public float breath = 1f;                          // 숨 흔들림 세기
 
@@ -48,7 +40,6 @@ namespace Houston.P1
         Quaternion clean, applied;  // 내가 각도를 더하기 전 / 더한 뒤
         bool added;
         Vector3 seat;               // 카메라가 부모에서 떨어져 있는 거리 (흔들림을 더하기 전)
-        Vector2 look;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Init()
@@ -73,6 +64,7 @@ namespace Houston.P1
         void Setup(Transform[] stationViews)
         {
             cam = GetComponent<Camera>();
+            controls = GetComponent<P1BasicControls>();
             mount = transform.parent;
             seat = transform.position - mount.position;
             views = stationViews;
@@ -100,7 +92,7 @@ namespace Houston.P1
                 }
                 float gap = (top - bottom) * 0.09f;   // 아래 안내 글이 패널을 덮지 않게 비워 둘 만큼
                 bottom -= gap;
-                top += lookPitch;                     // 마우스가 화면 아래에 있어도 윗줄이 잘리지 않게
+                top += 1.4f; // 화면 상단 여백
                 var rotation = yaw * Quaternion.Euler(-(top + bottom) * 0.5f, 0, 0);
                 float need = 0f;
                 foreach (var p in content)
@@ -125,21 +117,16 @@ namespace Houston.P1
             return best;
         }
 
-        /// <summary>P1ViewSmoother보다 먼저: 더했던 각도를 빼서 돌려준다. 그 사이 조종 코드가 방향을 바꿨으면 새 목표로 본다.</summary>
         internal void Restore()
         {
-            if (added && Quaternion.Angle(transform.rotation, applied) < 0.01f) transform.rotation = clean;
-            else if (added) target = Nearest(transform.rotation);
+            if (added && Quaternion.Angle(transform.rotation, applied) < 0.1f) transform.rotation = clean;
             added = false;
         }
 
         void LateUpdate()
         {
-            if (!Mathf.Approximately(aspect, cam.aspect))
-            {
-                Fit();
-                transform.rotation = poses[target].rotation;
-            }
+            if (!Mathf.Approximately(aspect, cam.aspect)) Fit();
+            if (controls.FocusedView) target = Nearest(controls.FocusedView.rotation);
             var smoother = GetComponent<P1ViewSmoother>();
             if (smoother) smoother.turnTime = turnTime;
 
@@ -148,28 +135,16 @@ namespace Houston.P1
             eye = Vector3.Lerp(eye, poses[target].eye, k);
             fov = Mathf.Lerp(fov, poses[target].fov, k);
 
-            bool calm = HoustonSettings.ReduceMotion;
-            var mouse = Mouse.current;
-            if (!HoustonPauseMenu.Paused)   // 메뉴가 열려 있으면 시선을 멈춘다
-            {
-                Vector2 want = Vector2.zero;
-                if (!calm && mouse != null && Application.isFocused)
-                {
-                    var p = mouse.position.ReadValue();
-                    want = new Vector2(Mathf.Clamp(p.x / Mathf.Max(1, Screen.width) * 2f - 1f, -1f, 1f),
-                                       Mathf.Clamp(p.y / Mathf.Max(1, Screen.height) * 2f - 1f, -1f, 1f));
-                }
-                look = Vector2.Lerp(look, want, 1f - Mathf.Exp(-dt * 5f));
-            }
-
             Place();
+            if (controls.HasFocus) return;
+            bool calm = HoustonSettings.ReduceMotion;
 
             float t = Time.time, b = calm ? 0f : breath;
             float inhale = Mathf.Sin(t * 1.35f);   // 약 4.6초에 한 번
             clean = transform.rotation;
-            applied = clean * Quaternion.Euler(-look.y * lookPitch - inhale * 0.07f * b, 0, 0)
+            applied = clean * Quaternion.Euler(-inhale * 0.07f * b, 0, 0)
                             * Quaternion.Euler(0, 0, (Mathf.PerlinNoise(t * 0.22f, 7f) - 0.5f) * 0.35f * b);
-            applied = Quaternion.Euler(0, look.x * lookYaw + (Mathf.PerlinNoise(3f, t * 0.2f) - 0.5f) * 0.2f * b, 0) * applied;
+            applied = Quaternion.Euler(0, (Mathf.PerlinNoise(3f, t * 0.2f) - 0.5f) * 0.2f * b, 0) * applied;
             applied *= Quaternion.Euler(shipTilt);
             transform.rotation = applied;
             applied = transform.rotation;
@@ -178,18 +153,18 @@ namespace Houston.P1
 
         void Place()
         {
-            float b = HoustonSettings.ReduceMotion ? 0f : breath;
+            float b = controls.HasFocus || HoustonSettings.ReduceMotion ? 0f : breath;
             mount.position = eye - seat + Vector3.up * (Mathf.Sin(Time.time * 1.35f) * 0.0035f * b);
             cam.fieldOfView = fov;
         }
     }
 
-    /// <summary>P1HumanView가 더한 각도를 P1ViewSmoother가 읽기 전에 되돌린다.</summary>
-    [DefaultExecutionOrder(900)]
+    /// <summary>P1HumanView가 더한 각도를 마우스 입력을 처리하기 전에 되돌린다.</summary>
+    [DefaultExecutionOrder(-300)]
     public sealed class P1HumanViewRestore : MonoBehaviour
     {
         P1HumanView view;
         void Awake() => view = GetComponent<P1HumanView>();
-        void LateUpdate() { if (view) view.Restore(); }
+        void Update() { if (view) view.Restore(); }
     }
 }

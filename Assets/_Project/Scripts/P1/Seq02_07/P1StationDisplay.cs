@@ -29,7 +29,7 @@ namespace Houston.P1
             visible = page;
             for (int i = 0; i < pages.Length; i++) pages[i].SetActive(i == page);
             lossConfirmation.SetActive(false);
-            header.text = page == 5 ? "MISSION REPORT" : "1 NAV   2 CAM   3 PC   4 REPAIR";
+            header.text = page == 5 ? "MISSION REPORT" : "E / 좌클릭  고정     우클릭  해제";
             if (page == 5)
             {
                 string report;

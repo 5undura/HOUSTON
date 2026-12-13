@@ -2,7 +2,11 @@
 
 Unity Hub에서 `Assets`, `Packages`, `ProjectSettings`가 함께 있는 **HOUSTON** 폴더를 연다. Unity **6000.6.0f1**에서 `Assets/_Project/Scenes/P1_Cockpit.unity`를 열고 **Play**를 누르면 잔해 조사부터 시작한다. 모델의 색과 재질을 받으려면 Git LFS 파일까지 내려받은 프로젝트가 필요하다. 공용 기준은 [main 3b6027f](https://github.com/5undura/HOUSTON/tree/3b6027f8135550fe055468ac6afffc6092457580)이다.
 
-키 **1 항법 / 2 외부 카메라 / 3 시스템 PC / 4 수리**로 시점을 바꾼다. 입력칸에 커서가 있을 때는 숫자가 문자로 입력된다. 입력을 제출하거나 입력칸 밖을 클릭한 뒤 시점을 바꾼다. 첫 관측은 2번 시점에서 위쪽을 촬영하고, 1번 시점의 원래 좌표 입력칸에 관제가 알려 준 구역을 입력한다. 위치가 확인되면 각 시점의 왼쪽 단말이 열린다. 장치 모델의 버튼과 단말 버튼은 같은 퍼즐 상태를 사용한다. 초록 항법등은 이동 가능, 노랑은 이동 중, 빨강은 조종 잠금을 뜻한다.
+1. **마우스**로 조종석을 둘러본다. 커서가 보이면 Game 탭을 클릭한다. **Esc**로 일시정지 메뉴를 열면 마우스 감도를 조절할 수 있다.
+2. 화면 중앙의 점을 항법, 외부 카메라, 시스템 PC, 수리 패널 중 하나에 맞춘다. 하단에 장치 이름이 뜨면 **E 또는 좌클릭**으로 시점을 고정한다. 이때는 버튼이 눌리지 않는다.
+3. 시점이 고정되면 커서로 버튼이나 입력칸을 **좌클릭**한다. 정밀 탐사 때는 SCAN을 길게 누른다. **우클릭**하면 그 방향에서 다시 자유롭게 둘러볼 수 있다. 숫자 키로는 시점이 바뀌지 않는다.
+
+첫 관측은 외부 카메라 패널에서 잔해를 촬영한 뒤, 항법 패널로 돌아가 관제가 알려 준 구역을 좌표 입력칸에 입력한다. 초록 항법등은 이동 가능, 노랑은 이동 중, 빨강은 조종 잠금을 뜻한다.
 
 `Assets/_Project/Data/P1/P1_Demo.asset`을 선택하면 시연 설정을 바꿀 수 있다. 변경은 다음 Play부터 적용된다. 완성 씬의 `P1 Mission > Profile`에 이 에셋이 연결되어 있다.
 
@@ -24,7 +28,7 @@ Unity Hub에서 `Assets`, `Packages`, `ProjectSettings`가 함께 있는 **HOUST
 2. 포함된 `T_P1_WreckObservation_01.png`를 텍스처로 가져와 기존 `P1ExternalCamera > Up Photo`에 연결한다. 주황 띠 두 줄, 삼각 패널 세 장, 고리 안테나를 확인할 수 있는 관측용 이미지다. 다른 방향의 사진과 `Expected Sector = C-2`는 기존 설정을 사용한다.
 3. 항상 활성인 오브젝트에 `P1Mission`과 `P1SurveyCamera`를 붙인다. `P1Mission.Location`에는 기존 `P1LocationConfirm`을 연결한다. 위치 확인 완료를 자동으로 감지한다. `P1MissionState`와 `P1Scenario`는 코드에서 생성한다.
 4. `P1SurveyCamera`의 **Mission**, **Original Camera**, **Photo Display**, **Direction Text**, **Feedback Text**를 연결한다. 마지막 세 슬롯은 기존 외부 카메라와 동일한 UI를 사용한다. 여섯 카메라 버튼의 기존 이벤트 대상을 이 컴포넌트의 같은 이름 함수로 교체한다. 위치 확인 컴포넌트의 **External Camera**는 기존 카메라를 가리킨다.
-5. 기존 시점 전환 키 1~4와 마우스 클릭을 그대로 사용한다. 3D 버튼은 비트리거 Collider와 `P1WorldButton.On Pressed`, uGUI 버튼은 `On Click()`에 아래 함수를 연결한다. World Space Canvas의 Event Camera는 플레이어 카메라로 지정하고 표시 전용 그래픽의 Raycast Target을 끈다.
+5. 조작할 부품과 World Space Canvas는 해당 패널 루트 아래에 둔다. 루트 이름과 시점 연결은 [SEQ 01 설정](../Seq01/README.md)을 참고한다. 3D 버튼은 비트리거 Collider와 `P1WorldButton.On Pressed`, uGUI 버튼은 `On Click()`에 아래 함수를 연결한다. World Space Canvas의 Event Camera는 플레이어 카메라로 지정하고 표시 전용 그래픽의 Raycast Target을 끈다.
 
 ### 화면과 조작
 

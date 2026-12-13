@@ -15,6 +15,7 @@ namespace Houston.P1
     {
         P1Mission mission;
         Camera cam;
+        P1BasicControls controls;
         Collider scanCollider;
         float hold;
         bool fired;
@@ -74,13 +75,14 @@ namespace Houston.P1
             if (!mission || mission.State == null) return;
             if (!cam)
             {
-                var controls = FindAnyObjectByType<P1BasicControls>();
+                controls = FindAnyObjectByType<P1BasicControls>();
                 cam = controls ? controls.GetComponent<Camera>() : Camera.main;
                 if (!cam) return;
             }
             var mouse = Mouse.current;
             bool holding = false;
-            if (mouse != null && mouse.leftButton.isPressed && scanCollider)
+            if (mouse != null && mouse.leftButton.isPressed && scanCollider &&
+                controls && controls.CanOperate(scanCollider.transform))
             {
                 var ray = cam.ScreenPointToRay(mouse.position.ReadValue());
                 holding = scanCollider.Raycast(ray, out _, 6f);

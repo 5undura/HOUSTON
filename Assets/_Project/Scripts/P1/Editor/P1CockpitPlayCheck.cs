@@ -38,7 +38,7 @@ namespace Houston.P1.EditorTests
             if (EditorApplication.isPlayingOrWillChangePlaymode) return;
             if (!Application.isBatchMode && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
             EditorSceneManager.OpenScene(Scene);
-            step=moves=run=0;
+            step=moves=run=stationIndex=0;
             deadline=0;
             SessionState.SetBool(Active,true);
             EditorApplication.EnterPlaymode();
@@ -57,6 +57,56 @@ namespace Houston.P1.EditorTests
             display.pilot.rotation=display.views[i].rotation;
             display.SendMessage("LateUpdate");
             Check(display.pages[i].activeInHierarchy,"station "+i);
+        }
+        static int stationIndex;
+        static readonly string[] StationButtons = { "Button_Move", "Button_Shoot", "Button_Restart", "Button_Power" };
+
+        static bool CheckPanelFocus()
+        {
+            var controls = display.pilot.GetComponent<P1BasicControls>();
+            if (stationIndex == StationButtons.Length) return true;
+            var view = display.views[stationIndex];
+            var button = GameObject.Find(StationButtons[stationIndex]).transform;
+            if (!controls.HasFocus)
+            {
+                display.pilot.rotation = view.rotation * Quaternion.Euler(0, 5, 0);
+                Check(!controls.CanOperate(button), "free look must block clicks");
+                Check(controls.FocusAimedPanel(), "target missing for " + button.name);
+                Check(!controls.CanOperate(button), "focus click leaked into " + button.name);
+                return false;
+            }
+            var target = button.GetComponentInParent<P1PanelTarget>();
+            Check(target && target.View == view, "incorrect panel for " + button.name);
+            if (Quaternion.Angle(display.pilot.rotation, view.rotation) > .1f) return false;
+            if (!controls.CanOperate(button)) return false;
+            var other = GameObject.Find(StationButtons[(stationIndex + 1) % 4]);
+            Check(!controls.CanOperate(other.transform), "other panel received input");
+            if (stationIndex == 0)
+            {
+                var field = GameObject.Find("NavInput");
+                Check(field && controls.CanOperate(field.transform), "NAV field inaccessible");
+                var cam = display.pilot.GetComponent<Camera>();
+                var rect = (RectTransform)field.transform;
+                Canvas.ForceUpdateCanvases();
+                var point = cam.WorldToScreenPoint(rect.TransformPoint(rect.rect.center));
+                var hits = new List<RaycastResult>();
+                EventSystem.current.RaycastAll(new PointerEventData(EventSystem.current) { position = point }, hits);
+                Check(hits.Count > 0 && hits[0].gameObject.transform.IsChildOf(rect), "NAV pointer blocked");
+                var menu = controls.GetComponent<HoustonPauseMenu>();
+                menu.SetPaused(true);
+                Check(!controls.CanOperate(button), "pause did not block panel");
+                menu.SetPaused(false);
+                Check(controls.CanOperate(button), "resume lost panel focus");
+            }
+            if (stationIndex == 1)
+                Check(controls.CanOperate(GameObject.Find("Button_Scan").transform), "SCAN inaccessible");
+            if (stationIndex == 1) CheckWreckButtonReachable();
+            controls.LeavePanel();
+            Check(!controls.HasFocus && !controls.CanOperate(button), "release failed");
+            Debug.Log("P1 panel focus passed: " + button.name);
+            stationIndex++;
+            if (stationIndex == StationButtons.Length) display.pilot.rotation = display.views[1].rotation;
+            return false;
         }
         static void CheckWreckButtonReachable()
         {
@@ -139,6 +189,7 @@ namespace Houston.P1.EditorTests
                     Check(EditorApplication.timeSinceStartup<deadline,"P1 scene failed to initialize");
                     mission=Object.FindFirstObjectByType<P1Mission>();display=Object.FindFirstObjectByType<P1StationDisplay>();
                     if(mission==null || mission.State==null || Time.frameCount<2)return;
+                    if (display == null || (run == 0 && !CheckPanelFocus())) return;
                     deadline=EditorApplication.timeSinceStartup+300;
                     var original=Object.FindFirstObjectByType<P1ExternalCamera>();
                     var input=Object.FindFirstObjectByType<P1LocationConfirm>();
