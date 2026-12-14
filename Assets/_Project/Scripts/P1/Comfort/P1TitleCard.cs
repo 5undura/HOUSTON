@@ -27,6 +27,14 @@ namespace Houston.P1
         bool leaving;
         P1BasicControls controls;
 
+        // 에디터는 플레이를 다시 켜도 static 값이 남는다. 지난번 기록 때문에 잘못 붙지 않게 지운다
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void Forget()
+        {
+            SceneManager.sceneLoaded -= OnLoaded;
+            last = "";
+        }
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Init()
         {
@@ -76,6 +84,14 @@ namespace Houston.P1
         static RectTransform Band(Transform c, string name, float y0, float y1, float side) =>
             HoustonUI.Rect(c, name, new Vector2(0f, y0), new Vector2(1f, y1), new Vector2(side, 0f), new Vector2(-side, 0f));
 
+        /// <summary>제목 화면을 걷고 시작한다. 텍스트 인트로(HoustonIntro)가 끝날 때도 부른다.</summary>
+        public void Begin()
+        {
+            if (leaving) return;
+            leaving = true;
+            if (menu) menu.CanOpen = canOpen;
+        }
+
         void Update()
         {
             // 제목 화면에서는 ESC 메뉴를 열지 않는다
@@ -94,9 +110,8 @@ namespace Houston.P1
                 if ((mouse != null && mouse.leftButton.wasPressedThisFrame) ||
                     (kb != null && (kb.enterKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame)))
                 {
-                    leaving = true;
                     Houston.P2.P2Sfx.Play(Houston.P2.P2Sfx.Kind.Enter, 0.5f);
-                    if (menu) menu.CanOpen = canOpen;
+                    Begin();
                 }
                 return;
             }
