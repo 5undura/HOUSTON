@@ -51,7 +51,6 @@ namespace Houston.P1
             flightSrc = Field<TMP_Text>(mission, "flightText");
             systemSrc = Field<TMP_Text>(mission, "systemText");
             repairSrc = Field<TMP_Text>(mission, "repairText");
-            sampleSrc = Field<TMP_Text>(mission, "sampleText");
             codeInput = Field<TMP_InputField>(mission, "codeInput");
             var pos = Field<TMP_Text>(mission, "positionText");
             font = pos ? pos.font : TMP_Settings.defaultFontAsset;
@@ -66,7 +65,19 @@ namespace Houston.P1
 
             radar = Screen("P1_NavConsole_01/Screen_Radar", 0.2f);
             if (radar) { radar.alignment = TextAlignmentOptions.Center; radar.fontSizeMax *= 0.45f; }
-            scan = Screen("P1_CameraPanel_01/Screen_ScanData", 0.05f);
+            bool ayeon = mission.State.AYeon;
+            if (ayeon)
+            {
+                P1CameraPanel.Install();
+                P1SystemDeck.Install();
+            }
+            else sampleSrc = Field<TMP_Text>(mission, "sampleText");
+            scan = Screen("P1_CameraPanel_01/Screen_ScanData", ayeon ? 0.055f : 0.05f);
+            if (ayeon && scan)
+            {
+                mission.Changed += RefreshSurvey;
+                RefreshSurvey();
+            }
             pc = Screen("P1_SystemPC_01/Screen_Error", 0.04f);
             repair = Screen("P1_RepairPanel_01/Screen_Power", 0.04f);
             if (pc) BuildLossButtons(pc.canvas.transform as RectTransform);
@@ -284,6 +295,16 @@ namespace Houston.P1
             SetLossPrompt(false);
         }
 
+        void RefreshSurvey()
+        {
+            if (scan && mission.State != null) scan.text = P1KoreanLayout.Survey(mission.State);
+        }
+
+        void OnDestroy()
+        {
+            if (mission) mission.Changed -= RefreshSurvey;
+        }
+
         void Update()
         {
             if (!mission || mission.State == null) return;
@@ -301,14 +322,19 @@ namespace Houston.P1
                 string cursor = Mathf.Repeat(Time.unscaledTime, 1f) < 0.5f ? "_" : " ";
                 string body;
                 if (s.Stage == P1Stage.Location) body = "SYSTEM STANDBY\nWAITING FOR\nPOSITION FIX";
+                else if (s.AYeon && (s.Stage == P1Stage.Diagnosis || s.Outage))
+                    body = s.Prompt + "\n" + s.Message;
                 else if (s.Outage) body = $"<size=160%>SX6543</size>\nMAIN POWER CUTOFF\nKNOB {s.SystemKnobAngle:000}\u00b0\n{s.Message}";
+                else if (s.AYeon && s.Stage == P1Stage.ReturnFault) body = s.Fault + "\n" + s.Prompt;
+                else if (s.AYeon && s.Message.StartsWith("WIRING VERIFIED")) body = s.Message;
+                else if (s.AYeon && s.Ending == P1Ending.Returned) body = s.EndingText;
                 else if (s.RouteReport != null) body = s.RouteReport;
                 else if (s.Stage == P1Stage.Emergency)
                     body = $"FAULT {s.Fault}\nLIFE {s.Slider(0)} NAV {s.Slider(1)}\nCOMM {s.Slider(2)} ENG {s.Slider(3)}\nTOTAL {s.Total}/20  X{s.Overloads}\n{s.Prompt}\n{s.Message}";
                 else body = (s.Fault != "--" ? $"<size=130%>{s.Fault}</size>\n" : "SYSTEM OK\n") +
                             (s.Prompt.Length > 0 ? s.Prompt + "\n" : "") + s.Message;
                 if (s.SyncArmed) body += s.SyncCount > 0 ? $"\n<size=150%>SYNC {s.SyncCount}</size>" : "\n<size=150%>GO - REBOOT</size>";
-                pc.text = body + (codeInput && codeInput.interactable && !s.Outage ? $"\n> {input}{cursor}" : "");
+                pc.text = body + (codeInput && codeInput.interactable && (s.AYeon || !s.Outage) ? $"\n> {input}{cursor}" : "");
                 pc.color = s.Outage || s.EmergencyAlarm ? new Color(1f, 0.45f, 0.3f) : Green;
             }
 

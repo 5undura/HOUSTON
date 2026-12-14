@@ -17,7 +17,9 @@ namespace Houston.P1.EditorTests
     public static class P1CockpitPlayCheck
     {
         const string Active = "Houston.P1.PlayCheck";
-        const string Scene = "Assets/_Project/Scenes/P1_Cockpit.unity";
+        const string Cockpit = "Assets/_Project/Scenes/P1_Cockpit.unity";
+        const string AYeon = "Assets/_Project/Scenes/Test/Test_AYeon.unity";
+        static string Scene => SessionState.GetString(Active + ".scene", Cockpit);
         static int step, moves, run;
         static double deadline;
         static P1Mission mission;
@@ -33,11 +35,17 @@ namespace Houston.P1.EditorTests
         }
 
         [MenuItem("HOUSTON/P1/Run cockpit play check")]
-        public static void Run()
+        public static void Run() => RunScene(Cockpit);
+
+        [MenuItem("HOUSTON/P1/Run Test_AYeon play check")]
+        public static void RunAYeon() => RunScene(AYeon);
+
+        static void RunScene(string path)
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode) return;
             if (!Application.isBatchMode && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
-            EditorSceneManager.OpenScene(Scene);
+            SessionState.SetString(Active + ".scene", path);
+            EditorSceneManager.OpenScene(path);
             step=moves=run=stationIndex=0;
             deadline=0;
             SessionState.SetBool(Active,true);
@@ -182,8 +190,8 @@ namespace Houston.P1.EditorTests
         static void Enter(string text)
         {
             View(2);
-            var field=display.pages[2].GetComponentInChildren<TMP_InputField>();
-            Check(field.interactable,"input enabled");field.text=text;Press("Key_Enter");
+            foreach (char digit in text) Press("Key_" + digit);
+            Press("Key_Enter");
         }
         static string before(P1MissionState s)=>s.Position;
         static readonly List<string> visited=new List<string>();
@@ -243,6 +251,11 @@ namespace Houston.P1.EditorTests
                     if(mission==null || mission.State==null || Time.frameCount<2)return;
                     if (display == null || (run == 0 && !CheckPanelFocus())) return;
                     deadline=EditorApplication.timeSinceStartup+300;
+                    bool ayeon = Scene == AYeon;
+                    Check(mission.State.AYeon == ayeon, "wrong mission profile");
+                    Check((GameObject.Find("P1_CameraPanel_01/CameraDeck") != null) == ayeon, "camera layout");
+                    Check((GameObject.Find("P1_SystemPC_01/SystemDeck") != null) == ayeon, "PC layout");
+                    Check((GameObject.Find("P1_CameraPanel_01/Screen_Sensor") != null) != ayeon, "sensor layout");
                     var original=Object.FindFirstObjectByType<P1ExternalCamera>();
                     var input=Object.FindFirstObjectByType<P1LocationConfirm>();
                     var field=(TMP_InputField)new SerializedObject(input).FindProperty("sectorInput").objectReferenceValue;
@@ -253,6 +266,7 @@ namespace Houston.P1.EditorTests
                     Press("Button_Shoot");Check(original.HasTakenPhoto && screen.texture.name=="T_P1_WreckObservation_02","HX-12");
                     Press("Button_Delete");Check(!screen.enabled,"delete");Press("Button_Shoot");
                     field.text="A-2";input.Submit();Check(!input.HasConfirmedPosition,"2051 coordinate rejected");
+                    field.text="A-4";input.Submit();Check(!input.HasConfirmedPosition,"2031 coordinate rejected");
                     Press("NavKey_Clear");Press("NavKey_C");Press("NavKey_2");Press("NavKey_Enter");
                     Check(input.HasConfirmedPosition && input.ConfirmedSector=="C-2","2071 keypad fix");
                     step++;return;
@@ -273,12 +287,34 @@ namespace Houston.P1.EditorTests
                             Check(s.EndingText=="CONTROL SIGNAL LOST","ending 03 text");
                             NextEnding(P1Ending.ContactLost);return;
                         }
-                        // 확정안 SEQ02: 초록 파워 버튼 → 파랑 3, 노랑 1, 빨강 2, 주황 5
+                        if (!s.AYeon)
+                        {
+                            // 확정안 SEQ02: 초록 파워 버튼 → 파랑 3, 노랑 1, 빨강 2, 주황 5
+                            Press("Terminal_L_02");Press("Terminal_3");Check(s.Wire(1)==1,"power gate");
+                            Press("Button_Power");Check(s.PanelPowered,"panel power");
+                            Press("Terminal_L_02");Press("Terminal_3");Press("Terminal_L_03");Press("Terminal_1");
+                            Press("Terminal_L_01");Press("Terminal_2");Press("Terminal_L_04");Press("Terminal_5");
+                            Check(s.Stage==P1Stage.FlightToA && s.Position.EndsWith("(1,1)"),"R-3 wiring");break;
+                        }
+                        Press("Button_Power"); Check(!s.PanelPowered, "authorization before power");
+                        Enter("1"); Check(!s.Authorized && s.Message=="MANUAL ID REJECTED","wrong manual");
+                        Enter("3"); Check(s.Authorized && !s.PanelPowered,"R-3 authorization");
+                        View(3);
                         Press("Terminal_L_02");Press("Terminal_3");Check(s.Wire(1)==1,"power gate");
                         Press("Button_Power");Check(s.PanelPowered,"panel power");
+                        Press("Fuse_02");Check(!s.Fuse(1),"wiring before fuse");
+                        Press("Terminal_L_03"); Press("Terminal_1"); Check(s.Wire(2)==2,"wire order");
+                        Press("Terminal_L_02"); Press("Terminal_5"); Check(s.Wire(1)==1,"wrong terminal");
                         Press("Terminal_L_02");Press("Terminal_3");Press("Terminal_L_03");Press("Terminal_1");
                         Press("Terminal_L_01");Press("Terminal_2");Press("Terminal_L_04");Press("Terminal_5");
-                        Check(s.Stage==P1Stage.FlightToA && s.Position.EndsWith("(1,1)"),"R-3 wiring");break;
+                        Check(s.WiringDone && !s.CircuitReady && !s.CanSteer,"no launch after wires");
+                        Press("Fuse_01");Check(s.Fuse(0) && !s.Fuse(1) && s.Message=="FUSE SELECTION ERROR","fuse retry");
+                        Press("Fuse_02");Check(s.CircuitReady && !s.CanSteer,"config before launch");
+                        Enter("3124");Check(!s.WiringVerified && s.Message=="WIRING CODE ERROR","wrong wiring code");
+                        Enter("3125");
+                        Check(s.WiringVerified && s.Stage==P1Stage.FlightToA && s.Position.EndsWith("(1,1)"),"R-3 wiring");
+                        Debug.Log("P1 SEQ02 passed: PC / POWER / R-3 / FUSE 2 / 3125");
+                        break;
                     case 2:
                         // 확정안 SEQ03: (1,2)는 소행성 → 경고 + 위치 유지
                         if(!Bump(s,'N',"PROXIMITY"))return;
@@ -288,12 +324,45 @@ namespace Houston.P1.EditorTests
                         if(!Fly(s,"ENNEENE"))return;
                         Check(s.Outage && s.Position.EndsWith("(5,4)") && s.Fault=="SX6543","outage at (5,4)");
                         Press("Button_Move");Check(!s.Moving,"MOVE disabled in outage");
-                        // Play the same two repair-panel knobs the pilot can see.
+                        if (!s.AYeon)
+                        {
+                            // Play the same two repair-panel knobs the pilot can see.
+                            View(3);
+                            for(int k=0;k<10;k++) Press("Knob_01");
+                            Check(s.Outage && P1RepairControls.Active.OutageAngle(0)==300,"first knob only");
+                            for(int k=0;k<6;k++) Press("Knob_02");
+                            Check(P1RepairControls.Active.OutageAngle(1)==180,"second knob 180");
+                            moves=0;break;
+                        }
                         View(3);
+                        Check(s.Switch(0) && !s.Switch(1) && !s.Switch(2) && s.Total==24,"initial power");
+                        Press("Switch_02"); Press("Knob_01"); Press("Slider_04");
+                        Check(!s.Switch(1) && s.Angle(0)==0 && s.Slider(3)==4,"out of order");
+                        Press("Switch_01"); Press("Switch_02"); Press("Switch_03");
+                        Check(!s.Switch(0) && s.Switch(1) && s.Switch(2),"backup power");
                         for(int k=0;k<10;k++) Press("Knob_01");
-                        Check(s.Outage && P1RepairControls.Active.OutageAngle(0)==300,"first knob only");
                         for(int k=0;k<6;k++) Press("Knob_02");
-                        Check(P1RepairControls.Active.OutageAngle(1)==180,"second knob 180");
+                        Press("Button_Restart");
+                        Check(s.Outage && !s.Calibrated && s.Angle(0)==300 && s.Angle(1)==180,"two knobs cannot restore");
+                        for(int k=0;k<3;k++) Press("Knob_03");
+                        Check(s.Calibrated && s.AdjustingLoads && s.Total==24,"3 knobs unlock sliders");
+                        for(int k=0;k<4;k++) Press("Switch_01");
+                        Check(!s.Switch(0) && s.Ending==P1Ending.None,"early main, retry");
+                        s.SetLoad(0,6); s.SetLoad(1,5);
+                        Check(s.Total==20 && !s.PowerReady && s.AdjustingLoads,"total alone is insufficient");
+                        s.SetLoad(2,3);
+                        Press("Slider_04");Press("Slider_04");
+                        Check(s.PowerReady && s.Total==20 && s.Recovery==P1Recovery.MainOn,"PR-20 all four");
+                        Press("Switch_02"); Check(s.Switch(1),"main first");
+                        Press("Switch_01");Press("Switch_02");
+                        Check(s.Switch(0) && !s.Switch(1) && s.Switch(2) && s.NeedsCode,"normal switches");
+                        Press("Slider_04"); Check(s.Slider(3)==6,"ENG locked");
+                        Press("Button_Restart"); Check(s.Outage,"PC auth before reboot");
+                        for(int k=0;k<4;k++) Enter("6535");
+                        Check(!s.ConfigVerified && s.Outage && s.Ending==P1Ending.None,"unlimited PC retries");
+                        Enter("6536"); Check(s.ConfigVerified && s.Outage && !s.CanSteer,"reboot required");
+                        Press("Button_Restart"); Check(!s.Outage && s.CanSteer && s.Fault=="--","power restored");
+                        Debug.Log("P1 SEQ04 passed: SX6543 / switches / knobs / PR-20 / 6536 / reboot");
                         moves=0;break;
                     case 4:
                         // 북2 동2 북1 동1 북1 → (8,8) = E-4
@@ -351,7 +420,12 @@ namespace Houston.P1.EditorTests
                         Check(s.Prompt.Length==0 || !s.Prompt.Contains("PLANET ID"),"no orbit plot");
                         break;
                     case 10:
-                        if(s.Stage==P1Stage.ReturnFault)return;
+                        if (s.AYeon)
+                        {
+                            s.Tick(5f); Check(s.Stage==P1Stage.ReturnFault,"wait for E-07 confirmation");
+                            Press("Button_Move"); Check(!s.Moving,"acknowledgement must not move ship");
+                        }
+                        else if (s.Stage==P1Stage.ReturnFault) return;
                         Check(s.Stage==P1Stage.EmergencyRoute && s.Position=="F-5" && s.Fault=="SX3852","SEQ08 begins");
                         mission.ConfirmControlApproval();Check(s.Stage==P1Stage.EmergencyRoute,"approval needs RT-2751");
                         moves=0;

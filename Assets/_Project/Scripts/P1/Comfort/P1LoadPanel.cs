@@ -82,16 +82,18 @@ namespace Houston.P1
         {
             var s = mission ? mission.State : null;
             bool on = s != null && s.Stage == P1Stage.Emergency;
-            int lit = !on ? -1 : s.Total == Limit ? 0 : 2;
+            bool recovery = s != null && s.AYeon && s.Outage;
+            bool showLamps = on || recovery;
+            int lit = recovery ? (s.Switch(2) ? 0 : 2) : !on ? -1 : s.Total == Limit ? 0 : 2;
             // 빨강은 천천히 깜빡여서 할 일이 남았음을 알린다
             float beat = lit == 2 ? 0.72f + 0.28f * Mathf.Cos(Time.unscaledTime * 4.5f) : 1f;
             for (int i = 0; i < lamps.Length; i++)
             {
                 var l = lamps[i];
                 if (l == null) continue;
-                l.overlay.enabled = on;
+                l.overlay.enabled = showLamps;
                 l.light.intensity = i == lit ? 0.05f * beat : 0f;
-                if (!on) continue;
+                if (!showLamps) continue;
                 var c = i == lit ? l.color * beat : Dark;
                 c.a = i == lit ? 0.92f : 0.8f;
                 l.overlay.GetPropertyBlock(block);
@@ -101,7 +103,8 @@ namespace Houston.P1
             bool outage = s != null && s.Outage;
             if (tinted && (!on || !Alarm(s))) { tinted = false; if (screen) screen.color = normal; }
             if (!on) violations = 0;
-            if (!on && !outage) return;
+            bool diagnosis = s != null && s.AYeon && s.Stage == P1Stage.Diagnosis;
+            if (!on && !outage && !diagnosis) return;
 
             if (!screen)
             {
@@ -112,6 +115,12 @@ namespace Houston.P1
                 normal = screen.color;
             }
             var c4 = P1RepairControls.Active;
+            if (diagnosis || recovery)
+            {
+                var readout = diagnosis ? Maintenance(s) : RecoveryPanel(s, c4);
+                if (screen.text != readout) screen.text = readout;
+                return;
+            }
             if (on && s.Overloads > violations)   // 방금 위반: 왜 걸렸는지 잠시 알려 준다
             {
                 violatedAt = Time.unscaledTime;
@@ -144,6 +153,63 @@ namespace Houston.P1
             $"SX6543 주전원차단\n1단계 노브1 {Angle(c, 0)}도\n2단계 노브2 {Angle(c, 1)}도\n각도는 관제에\n문의";
 
         static int Angle(P1RepairControls c, int i) => c ? c.OutageAngle(i) : 0;
+
+        // 한 줄에 반각 17자까지 (한글은 2자)
+        static string Maintenance(P1MissionState s)
+        {
+            if (!s.Authorized) return "항법 회로 오류\n매뉴얼 R-3\n시스템 PC 인증";
+            if (!s.PanelPowered) return "정비 모드 승인\nPOWER 대기";
+            if (s.WiringDone)
+                return s.CircuitReady ? "항법 회로 준비\n배선 정상\n퓨즈 정상\nPC 회로 인증"
+                    : "배선 정상\nFUSE 1 정상\nFUSE 2 고장\n" +
+                      (s.Message == "FUSE SELECTION ERROR" ? "퓨즈 선택 오류" : "고장 퓨즈 교체");
+            string Terminal(int i) => s.Wire(i) == 0 ? "-" : s.Wire(i).ToString();
+            string state = s.Message switch
+            {
+                "WIRE ORDER ERROR" => "전선 순서 오류",
+                "TERMINAL ERROR" => "단자 번호 오류",
+                "COMPLETE WIRING FIRST" => "배선 미완료",
+                _ => "R-3 배선 정비"
+            };
+            return $"{state}\n빨강 {Terminal(0)}  파랑 {Terminal(1)}\n노랑 {Terminal(2)}  주황 {Terminal(3)}";
+        }
+
+        static string RecoveryPanel(P1MissionState s, P1RepairControls controls)
+        {
+            string Bit(int i) => s.Switch(i) ? "ON" : "OFF";
+            string error = s.Message switch
+            {
+                "SWITCH ORDER ERROR" => "스위치 순서 오류",
+                "MAIN RESTORE DENIED" => "주전원 복구 거부",
+                "KNOB LOCKED" => "노브 잠김",
+                "POWER ADJUSTMENT LOCKED" => "슬라이더 잠김",
+                "ENG LOCKED" => "ENG 잠김",
+                _ => null
+            };
+            if (s.Recovery == P1Recovery.Knobs)
+                return $"SX6543 보정\n1 방어 {s.Angle(0)}도\n2 전력 {s.Angle(1)}도\n3 통신 {s.Angle(2)}도\n" +
+                    (error ?? "클릭당 30도");
+            if (s.AdjustingLoads)
+            {
+                int a = Level(controls, s, 0), b = Level(controls, s, 1);
+                int c = Level(controls, s, 2), d = Level(controls, s, 3);
+                int sum = a + b + c + d;
+                string status = s.Message == "CALIBRATION COMPLETE" ? "보정 완료" :
+                    sum == Limit && !(controls && controls.Dragging) ? "배분 재확인" : "전력 재분배";
+                return $"PR-20  합계 {sum}/20\n1 LIFE {a}  2 NAV {b}\n3 COMM {c}  4 ENG {d}\n" +
+                    (error ?? status) +
+                    (controls && controls.Dragging ? "\n놓으면 적용" : "\n슬라이더 끌기");
+            }
+            string next = s.Recovery switch
+            {
+                P1Recovery.MainOn => "전력 배분 완료",
+                P1Recovery.AuxOff => "전원 정상화 중",
+                P1Recovery.Code => "PC 복구 인증",
+                P1Recovery.Reboot => "REBOOT 가능",
+                _ => "전원 전환"
+            };
+            return $"SX6543\n1 MAIN {Bit(0)}\n2 AUX  {Bit(1)}\n3 COMM {Bit(2)}\n{error ?? next}";
+        }
 
         // 한 줄에 반각 17자까지 (한글은 2자)
         static string Readout(P1RepairControls c, P1MissionState s, string violated)

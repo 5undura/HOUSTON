@@ -89,6 +89,8 @@ namespace Houston.P1
             bool blocked = s.Message.StartsWith("PROXIMITY") || s.Message.StartsWith("EDGE OF CHART");
             switch (s.Stage)
             {
+                case P1Stage.Diagnosis when s.AYeon:
+                    return !s.Authorized || s.CircuitReady ? "시스템 PC 인증" : "항법 회로 정비";
                 case P1Stage.FlightToA:
                     if (s.Outage) return "주전원 차단";
                     if (blocked) return "충돌 경고";
@@ -110,7 +112,7 @@ namespace Houston.P1
                 case P1Stage.Emergency:
                     return "비상";
                 case P1Stage.ReturnFault:
-                    return "귀환 연료 부족";
+                    return s.AYeon ? "E-07 확인 · MOVE" : "귀환 연료 부족";
                 case P1Stage.EmergencyRoute:
                     if (s.AwaitingApproval) return "관제 승인 대기";
                     if (s.Waypoint2Done) return "E-4 대기";

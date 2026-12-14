@@ -47,17 +47,17 @@ namespace Houston.P1
         float settled;
 
         Material glowMaterial;
-        readonly MeshRenderer[] glows = new MeshRenderer[2];
+        readonly MeshRenderer[] glows = new MeshRenderer[3];
         Light glowLight;
         MaterialPropertyBlock block;
 
         public static P1RepairControls Active { get; private set; }
-        public bool Powered(int i) => i > 2 || powered[i];
+        public bool Powered(int i) => (AYeon && !Emergency) || i > 2 || powered[i];
         public int Level(int i) => i == bus ? preview : mission.State.Slider(i);
         public bool Dragging => bus >= 0;
-        public int OutageAngle(int i) => outageAngle[i];
+        public int OutageAngle(int i) => AYeon ? mission.State.Angle(i) : outageAngle[i];
         /// <summary>지금 놓으면 규칙 위반이 되는지.</summary>
-        public bool WouldViolate => bus >= 0 && preview != from && (bus == 3 || (mission.State.Total > 20 && preview > from));
+        public bool WouldViolate => (!AYeon || Emergency) && bus >= 0 && preview != from && (bus == 3 || (mission.State.Total > 20 && preview > from));
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Init()
@@ -143,11 +143,12 @@ namespace Houston.P1
         // ---------- 조작 ----------
 
         bool Emergency => mission.State != null && mission.State.Stage == P1Stage.Emergency;
-        bool Adjustable => Emergency && mission.State.ErrorRead && !mission.State.Committed;
+        bool AYeon => mission.State != null && mission.State.AYeon;
+        bool Adjustable => mission.State.AdjustingLoads || (Emergency && mission.State.ErrorRead && !mission.State.Committed);
 
         void PressKnob(int n)
         {
-            if (mission.State.Outage)
+            if (!AYeon && mission.State.Outage)
             {
                 if (n > 2) return;
                 outageAngle[n - 1] = (outageAngle[n - 1] + 30) % 360;
@@ -173,7 +174,7 @@ namespace Houston.P1
             // 귀환이 시작될 때와 엔딩 뒤에 다시 할 때는 모두 켠 채로 시작한다
             if (Emergency && !wasEmergency) for (int i = 0; i < 3; i++) powered[i] = true;
             wasEmergency = Emergency;
-            Settle();
+            if (!AYeon) Settle();
             Drag();
         }
 
@@ -207,7 +208,7 @@ namespace Houston.P1
                 if (!Physics.Raycast(cam.ScreenPointToRay(pointer), out var hit, 8f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return;
                 var b = hit.collider.GetComponentInParent<P1WorldButton>();
                 if (!b) return;
-                bool knob = b.name.StartsWith("Knob_");
+                bool knob = (!AYeon || Emergency) && b.name.StartsWith("Knob_");
                 int n = Number(b.name);
                 if (n < 1 || n > (knob ? 3 : 4) || (!knob && !b.name.StartsWith("Slider_"))) return;
                 var p = sliders[n - 1];
@@ -223,7 +224,7 @@ namespace Houston.P1
             {
                 // 마우스가 움직인 만큼만 센다. 화면이 흔들려도 손잡이가 저절로 움직이지 않는다
                 float moved = Vector2.Dot(pointer - grab, along) / perLevel * (byKnob ? KnobGain : 1f);
-                bool risky = bus == 3 || (moved > 0f && mission.State.Total > 20);
+                bool risky = (!AYeon || Emergency) && (bus == 3 || (moved > 0f && mission.State.Total > 20));
                 int steps = risky ? (int)moved : Mathf.RoundToInt(moved);   // 위반이 되는 쪽은 한 칸을 꽉 채워 끌어야 움직인다
                 int next = Mathf.Clamp(from + steps, 0, P1MissionState.MaxLoad);
                 if (next != preview)
@@ -259,7 +260,7 @@ namespace Houston.P1
             var shader = Shader.Find("Sprites/Default");
             if (!shader) return;
             block = new MaterialPropertyBlock();
-            for (int i = 0; i < 2; i++)
+            for (int i = 0; i < (AYeon ? knobs.Length : 2); i++)
             {
                 var filter = knobs[i].mesh.GetComponentInChildren<MeshFilter>();
                 if (!filter) continue;
@@ -275,7 +276,7 @@ namespace Houston.P1
 
             glowLight = new GameObject("KnobGlowLight").AddComponent<Light>();
             glowLight.transform.SetParent(transform, false);
-            var at = (knobs[0].mesh.position + knobs[1].mesh.position) * 0.5f;   // 두 노브 사이
+            var at = AYeon ? knobs[1].mesh.position : (knobs[0].mesh.position + knobs[1].mesh.position) * 0.5f;   // 두 노브 사이
             glowLight.transform.position = at + (cam.transform.position - at).normalized * 0.16f;
             glowLight.type = LightType.Point; glowLight.range = 0.34f; glowLight.intensity = 0f; glowLight.shadows = LightShadows.None;
             glowLight.color = new Color(1f, 0.72f, 0.45f);
@@ -297,17 +298,18 @@ namespace Houston.P1
             {
                 var p = knobs[i];
                 // 비상 귀환 전까지 노브 1·2는 정전 때 맞춘 각도를 보여 준다
-                float angle = s.Stage == P1Stage.Emergency || s.Stage == P1Stage.Ending ? p.degrees * Level(i) : i < 2 ? outageAngle[i] : 0f;
+                float angle = Emergency || (!s.AYeon && s.Stage == P1Stage.Ending)
+                    ? p.degrees * Level(i) : s.AYeon ? s.Angle(i) : i < 2 ? outageAngle[i] : 0f;
                 if (angle < p.shown - 180f && s.Outage) p.shown -= 360f;   // 330 → 0으로 넘어갈 때 거꾸로 돌지 않게
                 p.shown = Mathf.Lerp(p.shown, angle, k);
                 p.mesh.localRotation = p.restRotation * Quaternion.AngleAxis(p.shown, p.axis);
 
                 var w = switches[i];
-                w.shown = Mathf.Lerp(w.shown, powered[i] ? 1f : 0f, k);
+                w.shown = Mathf.Lerp(w.shown, (s.AYeon && !Emergency ? s.Switch(i) : powered[i]) ? 1f : 0f, k);
                 w.mesh.localRotation = w.restRotation * Quaternion.AngleAxis(Mathf.Lerp(w.degrees, -2.2f * w.degrees, w.shown), w.axis);   // 켜면 위(ON), 끄면 아래(OFF). 위에서 내려다보므로 위쪽은 더 세워야 티가 난다
             }
             if (!glowLight) return;
-            bool on = s.Outage;
+            bool on = s.Outage && (!s.AYeon || s.Recovery == P1Recovery.Knobs);
             foreach (var g in glows) if (g && g.enabled != on) g.enabled = on;
             float beat = on ? 0.6f + 0.4f * Mathf.Cos(Time.unscaledTime * 4f) : 0f;
             glowLight.intensity = 0.16f * (on ? 0.5f + 0.5f * beat : 0f);

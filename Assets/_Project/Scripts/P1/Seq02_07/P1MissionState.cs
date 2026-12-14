@@ -10,7 +10,7 @@ namespace Houston.P1
     public enum P1Direction { North, East, South, West }
     public enum P1Ending { None, Returned, Overload, ContactLost }
 
-    public sealed class P1MissionState
+    public sealed partial class P1MissionState
     {
         public const int MaxOverloads = 3;
         public const int MaxLoad = 10;
@@ -62,6 +62,7 @@ namespace Houston.P1
         public P1MissionState(P1Scenario scenario = null)
         {
             this.scenario = scenario ?? new P1Scenario();
+            if (AYeon) fuses[1] = false;
         }
 
         public P1Stage Stage { get; private set; } = P1Stage.Location;
@@ -83,7 +84,7 @@ namespace Houston.P1
         public bool Moving => remaining > 0 || turnRemaining > 0;
         public bool InFlight => Stage == P1Stage.FlightToA || Stage == P1Stage.CourseCorrection ||
             (Stage == P1Stage.EmergencyRoute && !Waypoint2Done);
-        public bool CanSteer => InFlight || Stage == P1Stage.SurveyA;
+        public bool CanSteer => (!AYeon || !Outage) && (InFlight || Stage == P1Stage.SurveyA);
         // 확정안 SEQ08 상태
         public bool Waypoint1Done { get; private set; }
         public bool Waypoint2Done { get; private set; }
@@ -168,7 +169,7 @@ namespace Houston.P1
         public string Position => Stage == P1Stage.FlightToA ? $"{sector} / BELT ({beltX},{beltY})" : sector;
         public string FlightStatus => Outage ? "POWER CUT" : Stage == P1Stage.AutoReturn ? "AUTO" :
             turnRemaining > 0 ? "TURNING" : Moving ? "MOVING" : CanSteer ? "READY" : "LOCKED";
-        public string Fault => Stage == P1Stage.Diagnosis ? "SEE PANEL R-3" : Outage ? "SX6543" : PowerLost ? "POWER LOST" :
+        public string Fault => Stage == P1Stage.Diagnosis ? (AYeon ? "NAV BUS ERROR / MANUAL R-3" : "SEE PANEL R-3") : Outage ? "SX6543" : PowerLost ? "POWER LOST" :
             Stage == P1Stage.Emergency ? "PWR-07 / PR-20" : EmergencyAlarm ? scenario.fuelFaultCode : "--";
         public string Lamp => scenario.redFaultLamp ? "RED" : "AMBER";
         public string SurveyLog
@@ -223,6 +224,8 @@ namespace Houston.P1
         {
             get
             {
+                if (AYeon && (Stage == P1Stage.Diagnosis || Outage || Stage == P1Stage.ReturnFault))
+                    return AYeonPrompt();
                 if (Outage) return KnobStepOneDone ? "KNOB STEP 2 - RESTART TO CONFIRM" : "KNOB STEP 1 - RESTART TO CONFIRM";
                 if (Stage == P1Stage.SurveyA) return CurrentSite >= 0 ? "PHOTO, SCAN, HOLD SCAN 10 S FOR PRECISION" : "FLY TO A SURVEY SITE";
                 if (Stage == P1Stage.SurveyB) return LoggedB ? "RELAY CODE, THEN MOVE TO START RETURN" : "PHOTO, THEN HOLD SCAN 10 S";
@@ -234,12 +237,12 @@ namespace Houston.P1
         }
         public int Wire(int i) => wires[i];
         public bool Switch(int i) => switches[i];
-        public int Knob(int i) => loads[i]; // fine adjustment of the same bus as its slider
+        public int Knob(int i) => AYeon && Stage != P1Stage.Emergency ? angles[i] / 30 : loads[i];
         public int Slider(int i) => loads[i];
         public bool Fuse(int i) => fuses[i];
         private int FaultFuse => scenario.redFaultLamp ? 0 : 1;
-        private bool WiringDone { get { for (int i = 0; i < WireCount; i++) if (wires[i] != WireTarget[i]) return false; return true; } }
-        public bool CircuitReady => PanelPowered && WiringDone;
+        public bool WiringDone { get { for (int i = 0; i < WireCount; i++) if (wires[i] != WireTarget[i]) return false; return true; } }
+        public bool CircuitReady => PanelPowered && WiringDone && (!AYeon || (Authorized && fuses[1]));
         public int Total => loads[0] + loads[1] + loads[2] + loads[3];
         public bool PowerReady => Total == 20 && loads[0] >= 6 && loads[3] == 6 &&
             loads[2] >= 3 && loads[1] >= loads[2] + 2;
@@ -249,7 +252,7 @@ namespace Houston.P1
             if (Stage != P1Stage.Location || string.IsNullOrWhiteSpace(confirmedSector)) return;
             sector = confirmedSector;
             Stage = P1Stage.Diagnosis;
-            Message = "FLIGHT CONTROLS OFFLINE - SEE PANEL R-3";
+            Message = AYeon ? "NAV BUS ERROR / MANUAL R-3" : "FLIGHT CONTROLS OFFLINE - SEE PANEL R-3";
         }
 
         public void ReadError()
@@ -261,6 +264,7 @@ namespace Houston.P1
 
         public void SubmitCode(string input)
         {
+            if (AYeon && (Stage == P1Stage.Diagnosis || Outage)) { AYeonSubmitCode(input); return; }
             string value = (input ?? "").Trim().ToUpperInvariant();
             switch (Stage)
             {
@@ -344,6 +348,7 @@ namespace Houston.P1
         public void PressPanelPower()
         {
             if (Stage != P1Stage.Diagnosis) { Message = "PANEL R-3 POWER ON"; return; }
+            if (AYeon && !Authorized) { Message = "MAINTENANCE ID REQUIRED"; return; }
             if (PanelPowered) { Message = "PANEL R-3 ALREADY POWERED"; return; }
             PanelPowered = true;
             Message = "PANEL R-3 POWERED - REWIRE PER MANUAL";
@@ -351,6 +356,7 @@ namespace Houston.P1
 
         public void OperateWire(int i, int terminal)
         {
+            if (AYeon) { AYeonOperateWire(i, terminal); return; }
             if (Stage != P1Stage.Diagnosis) { Message = "WIRING LOCKED"; return; }
             if (!PanelPowered) { Message = "PANEL R-3 UNPOWERED"; return; }
             if (i < 0 || i >= WireCount || terminal < 0 || terminal > TerminalCount)
@@ -372,6 +378,7 @@ namespace Houston.P1
         public void TurnSystemKnob()
         {
             knobAngle = (knobAngle + 30) % 360;
+            if (AYeon) return;
             Message = Outage ? $"KNOB {knobAngle:000}" : "KNOB " + knobAngle.ToString("000");
         }
 
@@ -392,6 +399,7 @@ namespace Houston.P1
 
         public void ToggleSwitch(int i)
         {
+            if (AYeon && Stage != P1Stage.Emergency) { AYeonToggleSwitch(i); return; }
             if (i < 0 || i >= switches.Length) return;
             if (Stage == P1Stage.Diagnosis && Authorized)
             {
@@ -407,6 +415,7 @@ namespace Houston.P1
 
         public void ReplaceFuse(int i)
         {
+            if (AYeon) { AYeonReplaceFuse(i); return; }
             if (Stage != P1Stage.Diagnosis || !Authorized || switches[0] || !WiringDone)
             { Message = "ISOLATE BUS AND COMPLETE WIRING FIRST"; return; }
             if (i != FaultFuse) { Message = "CHECK FAULT LAMP"; return; }
@@ -416,6 +425,7 @@ namespace Houston.P1
 
         public void SetLoad(int bus, int level)
         {
+            if (AYeon && Outage) { AYeonSetLoad(bus, level); return; }
             if (Stage != P1Stage.Emergency || !ErrorRead || Committed)
             { Message = "POWER ADJUSTMENT LOCKED"; return; }
             if (bus < 0 || bus >= loads.Length || level < 0 || level > MaxLoad || level == loads[bus]) return;
@@ -449,6 +459,7 @@ namespace Houston.P1
 
         public void Restart()
         {
+            if (AYeon && Outage) { AYeonRestart(); return; }
             if (Outage) ConfirmKnob();
             else if (Stage == P1Stage.Diagnosis) Message = "SEE PANEL R-3";
             else if (Stage == P1Stage.ReturnFault || Stage == P1Stage.EmergencyRoute)
@@ -571,6 +582,7 @@ namespace Houston.P1
         {
             if (Stage == P1Stage.SurveyA && LoggedA) { LeavePlanetA(); return; }
             if (Stage == P1Stage.SurveyB && LoggedB) { StartReturn(); return; }
+            if (AYeon && Stage == P1Stage.ReturnFault) { EnterEmergencyRoute(); return; }
             Move(Heading);
         }
 
@@ -711,7 +723,7 @@ namespace Houston.P1
         {
             if (joltLeft > 0) joltLeft = Math.Max(0, joltLeft - seconds);
             if (boostLeft > 0) boostLeft = Math.Max(0, boostLeft - seconds);
-            if (Stage == P1Stage.ReturnFault && !Moving)
+            if (!AYeon && Stage == P1Stage.ReturnFault && !Moving)
             {
                 faultLeft -= seconds;
                 if (faultLeft > 0) return false;
@@ -737,7 +749,8 @@ namespace Houston.P1
                     else if (!outageTriggered && beltX == OutageX && beltY == OutageY)   // 확정안 SEQ04: (5,4) 첫 도착
                     {
                         outageTriggered = Outage = true;
-                        knobStage = 0;
+                        if (AYeon) BeginAYeonRecovery();
+                        else knobStage = 0;
                         Message = "MAIN POWER CUTOFF - FAULT SX6543";
                         return true;
                     }

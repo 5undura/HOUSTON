@@ -53,6 +53,8 @@ namespace Houston.P1
     [Serializable]
     public sealed class P1Scenario
     {
+        // 별도 Test_AYeon 프로필에서만 활성화. 공용 및 슬라이더 씬은 기존 동작을 유지한다.
+        public bool useAYeonRules;
         public bool yellowStartsOpen;
         public bool blackStartsInB;
         public bool redFaultLamp;

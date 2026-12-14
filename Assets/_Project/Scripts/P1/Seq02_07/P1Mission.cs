@@ -151,13 +151,21 @@ namespace Houston.P1
         public void ReplaceFuse(int number) => Run(() => State.ReplaceFuse(number - 1));
         public void TurnKnob(int number)
         {
-            if (number >= 1 && number <= 3) StepSlider(number);
+            if (number < 1 || number > 3) return;
+            if (State.AYeon && State.Outage) Run(() => State.TurnKnob(number - 1));
+            else StepSlider(number);
         }
 
         public void StepSlider(int number)
         {
             if (number < 1 || number > 4) return;
             int i = number - 1;
+            if (State.AYeon && State.Outage)
+            {
+                // 드래그가 아닌 버튼 이벤트에서는 한 칸씩 순환한다.
+                Run(() => State.SetLoad(i, (State.Slider(i) + 1) % (P1MissionState.MaxLoad + 1)));
+                return;
+            }
             Run(() => State.SetLoad(i, State.Slider(i) + (State.Switch(1) ? 1 : -1)));
         }
 
@@ -203,7 +211,10 @@ namespace Houston.P1
             Label(feedbackText, State.Message);
             Label(repairText, RepairReadout());
             if (codeInput != null)
-                codeInput.interactable = State.Stage == P1Stage.Diagnosis || State.Stage == P1Stage.Emergency;
+            {
+                codeInput.interactable = (State.AYeon ? State.NeedsCode : State.Stage == P1Stage.Diagnosis) || State.Stage == P1Stage.Emergency;
+                if (State.AYeon && !codeInput.interactable) ClearInput();
+            }
             Changed?.Invoke();
             if (State.Ending == P1Ending.None || State.Ending == shownEnding) return;
             shownEnding = State.Ending;

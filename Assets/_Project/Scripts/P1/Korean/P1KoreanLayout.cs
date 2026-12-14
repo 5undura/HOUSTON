@@ -28,6 +28,8 @@ namespace Houston.P1
         {
             if (t.name != "Text" || !t.transform.parent) return null;
             string p = t.transform.parent.name;
+            if (p == "WorldScreen_Screen_ScanData" && t.GetComponentInParent<P1CameraPanel>()) return "AYeon_Scan";
+            if (p == "WorldScreen_Screen_Error" && t.GetComponentInParent<P1SystemDeck>()) return "AYeon_PC";
             return p.StartsWith("WorldScreen_") ? p.Substring("WorldScreen_".Length) : null;
         }
 
@@ -39,13 +41,15 @@ namespace Houston.P1
         {
             if (screen == "Screen_Radar") return;   // 둥근 화면은 원래 크기 맞춤 그대로
             var r = t.rectTransform.rect;
-            float size = Mathf.Min(r.height / (Rows(screen) * 1.2f), r.width / (Columns(screen) * 0.5f));
+            float size = screen == "AYeon_Scan"
+                ? Mathf.Min(r.height / 13f, r.width / 7.4f)
+                : Mathf.Min(r.height / (Rows(screen) * 1.2f), r.width / (Columns(screen) * 0.5f));
             t.textWrappingMode = TextWrappingModes.NoWrap;
             t.lineSpacing = 0f;
             t.enableAutoSizing = true;
             t.fontSizeMax = size;
             t.fontSizeMin = size * 0.5f;
-            if (screen == "Screen_Error") EnlargeLossButton(t);
+            if (screen == "Screen_Error" || screen == "AYeon_PC") EnlargeLossButton(t);
         }
 
         // PC 화면 구석의 통신 두절 버튼: 글자가 너무 작고 아래가 테두리에 가려서 키우고 위로 올린다
@@ -65,6 +69,7 @@ namespace Houston.P1
 
         public static string Build(TMP_Text t, string screen, string english, Func<string, string> tr)
         {
+            if (screen == "AYeon_Scan") return english; // Survey에서 완성한 고정 레이아웃
             if (screen == "Screen_Radar") return tr(english);
 
             var src = Tags.Replace(english, "").Split('\n');
@@ -73,11 +78,15 @@ namespace Houston.P1
             switch (screen)
             {
                 case "Screen_ScanData": Scan(src, lines, tr); break;
-                case "Screen_Error": pinned = Pc(src, lines, tr); break;
+                case "AYeon_PC":
+                case "Screen_Error": pinned = Pc(src, lines, tr, screen == "AYeon_PC"); break;
                 case "Screen_Power": Repair(src, lines, tr); break;
                 default: return tr(english);
             }
 
+            // 인증 중에는 코드 순서와 입력 칸이 한 화면에 있어야 한다. 긴 순서 한 줄은 TMP가 축소한다.
+            if (screen == "AYeon_PC" && pinned != null && lines.Count == 2)
+                return string.Join("\n", lines) + "\n" + pinned;
             int cols = Columns(screen), rows = Rows(screen) - (pinned != null ? 1 : 0);
             var wrapped = new List<string>();
             var one = new List<string>();
@@ -154,7 +163,59 @@ namespace Houston.P1
         // "중력 : 0.94 G" → "중력 0.94 G"
         static string Value(string s) => s.Replace(" : ", " ").Replace("[데이터 대기]", "대기");
 
-        static string Pc(string[] src, List<string> o, Func<string, string> tr)
+        // 세로 화면에는 페이지 전환 없이 구역, 측정값, 코드, 조작 안내를 한 번에 표시한다.
+        public static string Survey(P1MissionState s)
+        {
+            string Row(string label, string value) =>
+                $"<color=#8AC6A7>{label}</color><pos=47%>{Value(value)}";
+            string Value(string v) => string.IsNullOrWhiteSpace(v) || v == "[DATA PENDING]" ? "--" : v;
+            string Header(string text) => $"<color=#CEFFD5>{text}</color>\n";
+            string Status(string text) => $"<color=#FFD389>{text}</color>";
+            string Surface(string v) => v switch
+            {
+                "CRATERS" => "분화구", "FLAT PLAIN" => "평원", "FISSURES" => "균열 지대",
+                "UNKNOWN" => "미확인", _ => v
+            };
+
+            bool planetA = s.Stage == P1Stage.SurveyA || (s.Stage == P1Stage.CourseCorrection && s.LoggedA);
+            bool planetB = s.Stage == P1Stage.SurveyB;
+            if (!planetA && !planetB)
+                return string.Join("\n", Header("탐사 기록"),
+                    Row("행성 A", s.RecordedCodeA), Row("행성 B", s.RecordedCodeB),
+                    "", Status(s.LoggedB ? "탐사 완료" : "스캔 대기"));
+
+            var a = planetA ? s.RecordedSite : null;
+            var b = planetB ? s.RecordedB : null;
+            bool done = planetA ? s.LoggedA : s.LoggedB;
+            string sector = planetA ? (a ?? s.Site(s.CurrentSite))?.sector : s.Position;
+            var rows = new List<string>
+            {
+                Header(planetA ? "행성 A" : "행성 B"),
+                Row("구역", sector),
+                Row("중력", planetA ? a?.gravity : b == null ? null : FormattableString.Invariant($"{b.gravity:0.00} G")),
+                Row("온도", planetA ? a?.temperature : b == null ? null : b.temperature + " C")
+            };
+            if (planetA)
+            {
+                string radiation = a?.radiation;
+                rows.Add(Row("방사선", radiation == "LOW" ? "낮음" : radiation == "HIGH" ? "높음" : radiation));
+                rows.Add(Row("지표", Surface(a?.surface)));
+            }
+            else rows.Add(Row("기압", b == null ? null : FormattableString.Invariant($"{b.pressure:0.00} atm")));
+            rows.Add(Row("코드", planetA ? s.RecordedCodeA : s.RecordedCodeB));
+            rows.Add("");
+            if (done) rows.Add(Status("스캔 완료") + "\n관제에 전달");
+            else if (s.Moving || (planetA && s.CurrentSite < 0)) rows.Add(Status("탐사 지점 이동"));
+            else if (s.PrecisionHold > 0)
+                rows.Add(Status("정밀 스캔 중") + $"\n{Math.Floor(s.PrecisionHold):0} / {s.ScanSeconds:0} s");
+            else if (!s.HasPhoto) rows.Add(Status("촬영 대기"));
+            else if (s.Message == "PRECISION SCAN FAILED - SITE NOT SUITABLE") rows.Add(Status("부적합 지점"));
+            else if (planetA && a == null) rows.Add(Status("SCAN 누르기"));
+            else rows.Add(Status("정밀 스캔") + $"\nSCAN {s.ScanSeconds:0}초 유지");
+            return string.Join("\n", rows);
+        }
+
+        static string Pc(string[] src, List<string> o, Func<string, string> tr, bool ayeon)
         {
             string input = null;
             var body = new List<string>();
@@ -182,6 +243,36 @@ namespace Houston.P1
                 o.Add(plain ? "주전원 차단" : msg.Contains("REJECTED") ? "각도 틀림" : tr(msg));
                 o.Add("4번 패널");
                 return null;
+            }
+
+            // PC는 최대 3줄. 인증할 때는 마지막 줄에 키패드 입력을 고정한다.
+            if (ayeon) switch (body[0])
+            {
+                case "NAV BUS ERROR / MANUAL R-3":
+                    o.Add("항법 오류 R-3");
+                    o.Add(last == "MANUAL ID REJECTED" ? "인증 번호 오류" : "정비 번호 입력");
+                    return input;
+                case "MAINTENANCE MODE ENABLED":
+                    o.Add("정비 모드 승인"); o.Add("R-3 수리판"); o.Add("POWER 대기"); return null;
+                case "MANUAL R-3":
+                    o.Add("매뉴얼 R-3"); o.Add("배선 정비 중"); return null;
+                case "WIRING: OK":
+                    o.Add("배선 정상"); o.Add("FUSE 1 정상"); o.Add("FUSE 2 고장"); return null;
+                case "NAV BUS READY":
+                    o.Add(last == "WIRING CODE ERROR" ? "회로 코드 오류" : "회로 코드 입력");
+                    o.Add("파랑 노랑 빨강 주황"); return input;
+                case "WIRING VERIFIED":
+                    o.Add("회로 인증 완료"); o.Add("퓨즈 정상"); o.Add("항법 복구 완료"); return null;
+                case "SX6543 / MAIN POWER CUTOFF":
+                    o.Add("SX6543"); o.Add("주전원 차단");
+                    o.Add(last == "REBOOT LOCKED" ? "재부팅 잠김" : "4번 수리판"); return null;
+                case "POWER BUS STABLE":
+                    o.Add(last == "CONFIG CODE ERROR" ? "복구 코드 오류" : "전력 안정 · 4자리");
+                    o.Add("LIFE NAV COMM ENG"); return input;
+                case "CONFIG VERIFIED":
+                    o.Add("복구 인증 완료"); o.Add("전력 복구"); o.Add("REBOOT 가능"); return null;
+                case "SX3852" when body.Contains("E-07 / MOVE TO CONFIRM"):
+                    o.Add("SX3852"); o.Add("귀환 연료 부족"); o.Add("E-07 확인 MOVE"); return null;
             }
 
             if (body[0].StartsWith("FAULT ") && body.Count > 4)   // 비상 귀환: 합계·알림 먼저, 부하 표는 다음 쪽

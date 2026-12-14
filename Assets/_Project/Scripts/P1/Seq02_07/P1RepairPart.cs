@@ -121,7 +121,8 @@ namespace Houston.P1
                     if (uiSlider != null)
                     {
                         if (!pendingDrag) uiSlider.SetValueWithoutNotify(state.Slider(i));
-                        uiSlider.interactable = state.Stage == P1Stage.Emergency && state.ErrorRead && !state.Committed;
+                        uiSlider.interactable = state.AdjustingLoads ||
+                            (state.Stage == P1Stage.Emergency && state.ErrorRead && !state.Committed);
                     }
                     break;
                 default:
