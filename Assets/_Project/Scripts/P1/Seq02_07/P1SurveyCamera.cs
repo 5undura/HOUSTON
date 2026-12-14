@@ -122,6 +122,7 @@ namespace Houston.P1
                 if (originalCamera != null) originalCamera.DeletePhoto();
                 return;
             }
+            if (mission.State.HasPhoto) mission.DeleteSitePhoto();
             if (photoDisplay != null)
             {
                 photoDisplay.texture = null;

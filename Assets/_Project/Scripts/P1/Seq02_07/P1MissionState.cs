@@ -91,6 +91,15 @@ namespace Houston.P1
         public int Hazards { get; private set; }
         public bool AwaitingApproval => Stage == P1Stage.EmergencyRoute && Rebooted;
         public bool AtEarth { get; private set; }
+        // P2 runs independently. Only the pilot can acknowledge the post-treatment radio reply.
+        public bool ControlStable { get; private set; }
+        public string CrewReport => ControlStable
+            ? "PILOT STATUS: ALIVE\nCONTROL STATUS: STABLE\nMISSION: COMPLETE\nCOLONIZATION DATA: SECURED"
+            : "";
+        public void ConfirmControlStable()
+        {
+            if (Ending == P1Ending.Returned) ControlStable = true;
+        }
         /// <summary>SX3852 경고음·붉은 경고등 (SEQ07 귀환 가동 ~ SEQ08 E-4 도착까지).</summary>
         public bool EmergencyAlarm => (Stage == P1Stage.ReturnFault || Stage == P1Stage.EmergencyRoute) && !Waypoint2Done;
         /// <summary>순간 흔들림 세기(미터). 귀환 가동·경유지 통과 때 잠깐.</summary>
@@ -179,9 +188,14 @@ namespace Houston.P1
             get
             {
                 if (LoggedA)
-                    return "PRECISION SCAN COMPLETE\nPLANET A FINAL DATA\nID CODE : " + Pending(scenario.surveyCode) + "\nRELAY TO CONTROL";
+                {
+                    var result = Site(lastScanSite);
+                    string readings = result == null ? "" :
+                        $"GRAVITY : {result.gravity}\nTEMPERATURE : {result.temperature}\nRADIATION : {result.radiation}\nSURFACE : {result.surface}\n";
+                    return "PLANET A FINAL DATA\n" + readings + "ID CODE : " + Pending(scenario.surveyCode) + "\nRELAY TO CONTROL";
+                }
                 if (PrecisionHold > 0)
-                    return $"PRECISION SCAN\n{PrecisionHold:0} / {scenario.precisionHoldSeconds:0} s\nHOLD SCAN";
+                    return $"PRECISION SCAN\n{Math.Floor(PrecisionHold):0} / {ScanSeconds:0} s\nHOLD SCAN";
                 var site = Site(lastScanSite);
                 if (site == null || lastScanSite != CurrentSite) return "PLANET SURFACE SCAN\nNO DATA";
                 return "PLANET SURFACE SCAN\nSECTOR : " + Pending(site.sector) + "\nGRAVITY : " + Pending(site.gravity) +
@@ -201,7 +215,7 @@ namespace Houston.P1
                             "GRAVITY : {0:0.00} G\nTEMPERATURE : {1} C\nPRESSURE : {2:0.00} atm\n", b.gravity, b.temperature, b.pressure) +
                         "ID CODE : " + Pending(scenario.planetBCode) + "\nRELAY TO CONTROL";
                 if (PrecisionHold > 0)
-                    return $"PRECISION SCAN\n{PrecisionHold:0} / {scenario.precisionHoldSeconds:0} s\nHOLD SCAN";
+                    return $"PRECISION SCAN\n{Math.Floor(PrecisionHold):0} / {ScanSeconds:0} s\nHOLD SCAN";
                 return "PLANET SURFACE SCAN\nNO DATA";
             }
         }
@@ -464,7 +478,7 @@ namespace Houston.P1
         {
             // 확정안 ENDING 03: P2가 최종 승인 전에 쓰러짐. 승인 뒤 자동 귀환 중에는 신고할 수 없다.
             bool finalLeg = Stage == P1Stage.Emergency || Stage == P1Stage.ReturnFault || Stage == P1Stage.EmergencyRoute;
-            if (Stage != P1Stage.Location && Stage != P1Stage.Ending && Stage != P1Stage.AutoReturn &&
+            if (Stage != P1Stage.Ending && Stage != P1Stage.AutoReturn &&
                 (!scenario.restrictContactLossToFinalBurn || finalLeg))
                 Finish(P1Ending.ContactLost, "CONTROL SIGNAL LOST");
             else if (Stage != P1Stage.Ending) Message = "CONTACT LOSS REPORT UNAVAILABLE";
@@ -475,6 +489,7 @@ namespace Houston.P1
             Ending = ending;
             Stage = P1Stage.Ending;
             SyncArmed = false;
+            Outage = false;
             remaining = turnRemaining = 0;
             boostLeft = 0;
             Message = message;
@@ -540,9 +555,8 @@ namespace Houston.P1
         // Notion: the four arrows turn the nose; they do not move the ship.
         public void Turn(P1Direction dir)
         {
-            if (Stage == P1Stage.SurveyA && LoggedA) { LeavePlanetA(); return; }   // leaving for planet B
-            if (Stage == P1Stage.SurveyB && LoggedB) { StartReturn(); return; }   // 확정안 SEQ07 귀환 가동
-            if (Stage == P1Stage.ReturnFault) EnterEmergencyRoute();
+            if ((Stage == P1Stage.SurveyA && LoggedA) || (Stage == P1Stage.SurveyB && LoggedB)) return;
+            if (Stage == P1Stage.ReturnFault || Stage == P1Stage.AutoReturn) return;
             if (!CanSteer) { Message = Waypoint2Done && Stage == P1Stage.EmergencyRoute ? "HOLD AT E-4 - REBOOT SYSTEM" : "FLIGHT CONTROLS LOCKED"; return; }
             if (Moving) return;
             if (Outage) { Message = "MAIN POWER CUTOFF - FAULT SX6543"; return; }
@@ -553,13 +567,17 @@ namespace Houston.P1
         }
 
         // MOVE: fly forward along the current heading.
-        public void Thrust() => Move(Heading);
+        public void Thrust()
+        {
+            if (Stage == P1Stage.SurveyA && LoggedA) { LeavePlanetA(); return; }
+            if (Stage == P1Stage.SurveyB && LoggedB) { StartReturn(); return; }
+            Move(Heading);
+        }
 
         public void Move(P1Direction dir)
         {
-            if (Stage == P1Stage.SurveyA && LoggedA) { LeavePlanetA(); return; }   // leaving for planet B
-            if (Stage == P1Stage.SurveyB && LoggedB) { StartReturn(); return; }   // 확정안 SEQ07 귀환 가동
-            if (Stage == P1Stage.ReturnFault) EnterEmergencyRoute();
+            if ((Stage == P1Stage.SurveyA && LoggedA) || (Stage == P1Stage.SurveyB && LoggedB)) return;
+            if (Stage == P1Stage.ReturnFault || Stage == P1Stage.AutoReturn) return;
             if (!CanSteer) { Message = Waypoint2Done && Stage == P1Stage.EmergencyRoute ? "HOLD AT E-4 - REBOOT SYSTEM" : "FLIGHT CONTROLS LOCKED"; return; }
             if (Moving) return;
             if (Outage) { Message = "MAIN POWER CUTOFF - FAULT SX6543"; return; }
@@ -598,14 +616,15 @@ namespace Houston.P1
 
         public void RecordSitePhoto()
         {
-            if (!InSurvey || PowerLost) return;
+            if (!InSurvey || PowerLost || Moving) return;
             HasPhoto = true;
             Message = "SITE IMAGE RECORDED";
         }
 
         public void Scan()
         {
-            if (!InSurvey || PowerLost) return;
+            if (!InSurvey || PowerLost || Moving) return;
+            if (!HasPhoto && CanSurveyHere) { Message = "TAKE A SITE PHOTO FIRST"; return; }
             if (Stage == P1Stage.SurveyA)
             {
                 if (LoggedA) return;
@@ -620,20 +639,45 @@ namespace Houston.P1
             Message = HasPhoto ? "HOLD SCAN 10 S FOR PLANET SCAN" : "TAKE A SITE PHOTO FIRST";
         }
 
-        // Notion SEQ05: hold SCAN for 10 s at the site control selected.
-        public void SetPrecisionHold(float seconds)
+        private bool CanSurveyHere => !PowerLost && !Moving &&
+            ((Stage == P1Stage.SurveyA && !LoggedA && CurrentSite >= 0) ||
+             (Stage == P1Stage.SurveyB && !LoggedB));
+        public float ScanSeconds => scenario.precisionHoldSeconds > 0 ? scenario.precisionHoldSeconds : 10f;
+        private bool scanFired;
+
+        public void DeleteSitePhoto()
         {
-            bool a = Stage == P1Stage.SurveyA && !LoggedA && CurrentSite >= 0;
-            bool b = Stage == P1Stage.SurveyB && !LoggedB && !Moving;
-            PrecisionHold = a || b ? Math.Max(0, seconds) : 0;
+            if (!InSurvey) return;
+            HasPhoto = false;
+            PrecisionHold = 0;
+            if ((LoggedA && Stage == P1Stage.SurveyA) || LoggedB) return;
+            Scanned = false;
+            lastScanSite = -1;
+            Message = "TAKE A SITE PHOTO FIRST";
         }
 
-        public bool CanPrecisionScan => (Stage == P1Stage.SurveyA && !LoggedA && CurrentSite >= 0) ||
-            (Stage == P1Stage.SurveyB && !LoggedB && !Moving);
-
-        public void PrecisionScan()
+        // Progress belongs to the current photo. A release, movement or deletion cancels it.
+        public bool AdvanceScan(bool holding, float delta)
         {
+            if (!holding || !HasPhoto || !CanSurveyHere)
+            {
+                bool changed = PrecisionHold > 0;
+                PrecisionHold = 0;
+                scanFired = false;
+                return changed;
+            }
+            if (scanFired || delta <= 0) return false;
+            int previous = (int)(PrecisionHold * 4);
+            PrecisionHold += delta;
+            if (PrecisionHold < ScanSeconds) return (int)(PrecisionHold * 4) != previous;
+            scanFired = true;
             PrecisionHold = 0;
+            CompleteScan();
+            return true;
+        }
+
+        private void CompleteScan()
+        {
             if (Stage == P1Stage.SurveyB)
             {
                 if (LoggedB || Moving) return;
@@ -648,6 +692,7 @@ namespace Houston.P1
             if (!HasPhoto) { Message = "TAKE A SITE PHOTO FIRST"; return; }
             if (scenario.precisionSite >= 0 && site != scenario.precisionSite)
             { Message = "PRECISION SCAN FAILED - SITE NOT SUITABLE"; return; }
+            lastScanSite = site;
             LoggedA = true;
             Message = "PRECISION SCAN COMPLETE - RELAY ID CODE TO CONTROL";
         }

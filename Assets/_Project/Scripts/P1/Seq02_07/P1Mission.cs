@@ -61,6 +61,7 @@ namespace Houston.P1
 
         private void Update()
         {
+            if (HoustonPauseMenu.Paused) return;
             // The old event is private. Observing its public result also handles a late-enabled mission.
             if (State.Stage == P1Stage.Location && location != null && location.HasConfirmedPosition)
             {
@@ -77,9 +78,11 @@ namespace Houston.P1
         public void MoveWest() => Turn(P1Direction.West);
         private void Turn(P1Direction direction) => Run(() => State.Turn(direction));
         public void Thrust() => Run(State.Thrust);
-        // Notion SEQ05: hold SCAN 10 s (P1NotionFlight measures the hold).
-        public void SetPrecisionHold(float seconds) { State.SetPrecisionHold(seconds); Refresh(); }
-        public void PrecisionScan() => Run(State.PrecisionScan);
+        public void AdvanceScan(bool holding, float seconds)
+        {
+            if (State.AdvanceScan(holding, seconds)) Refresh();
+        }
+        internal void DeleteSitePhoto() => Run(State.DeleteSitePhoto);
 
         public void ReadError()
         {
@@ -181,7 +184,7 @@ namespace Houston.P1
             Label(flightText, $"{State.FlightStatus}\nRADAR: {State.Radar()}");
             if (flightLamp != null)
             {
-                Color color = State.Moving ? Color.yellow : State.InFlight ? Color.green : Color.red;
+                Color color = State.Outage ? Color.red : State.Moving ? Color.yellow : State.InFlight ? Color.green : Color.red;
                 PaintLamp(flightLamp, color);
             }
             if (repairLamp != null)

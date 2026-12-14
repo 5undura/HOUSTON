@@ -13,7 +13,7 @@ namespace Houston.P1
 {
     /// <summary>
     /// SEQ 01 구역 입력을 위쪽 항법 화면(Screen_Coord)에서 한다.
-    /// - 위쪽 화면을 클릭하면 입력 상태(테두리·커서 표시). 글자와 하이픈은 키보드, 숫자는 키보드나 아래 3D 키패드로.
+    /// - 항법 패널에 진입하면 키보드와 3D 키패드로 구역을 입력할 수 있다.
     /// - 숫자는 좌표 입력에만 사용하며 시점은 우클릭으로 해제한다.
     /// - 실제 입력칸은 원래의 SectorInput(P1LocationConfirm)을 그대로 쓰고 화면에서만 숨긴다.
     /// - 한글 입력 상태에서 쳐도 영문으로 바꾼다 (ㅊ → C).
@@ -31,7 +31,8 @@ namespace Houston.P1
         GameObject overlay;
         P1PressFeedback press;
         HoustonPauseMenu menu;
-        bool want, wasFocused;
+        P1BasicControls controls;
+        bool want, wasFocused, wasOperating;
         int claimFrame = -1, imeFrames;
         float lastFocus = -10f;
 
@@ -75,6 +76,7 @@ namespace Houston.P1
 
         void Build()
         {
+            controls = FindAnyObjectByType<P1BasicControls>();
             feedback = Field<TMP_Text>(confirm, "feedbackText");
 
             field.onFocusSelectAll = false;
@@ -105,12 +107,28 @@ namespace Houston.P1
                 Panel(overlay.transform, "Right", new Vector2(1 - w, 0), Vector2.one, Dim),
             };
 
-            // 3D 키패드: 숫자와 C는 여기서 연결, E(Enter)는 원래 연결 뒤에 확인만 덧붙인다
+            BuildSectorKeys();
+            // 확인은 씬에 연결된 Submit을 한 번만 호출하고 그 뒤에 결과를 처리한다.
             for (int i = 0; i <= 9; i++) { string d = i.ToString(); Key("NavKey_" + d, () => Type(d)); }
             Key("NavKey_Clear", () => { field.text = ""; Claim(); });
             var enter = confirm.transform.Find("NavKey_Enter");
             var enterButton = enter ? enter.GetComponent<P1WorldButton>() : null;
             if (enterButton) Field<UnityEvent>(enterButton, "onPressed")?.AddListener(Submitted);
+        }
+
+        void BuildSectorKeys()
+        {
+            var root = confirm.transform;
+            var one = root.Find("NavKey_1");
+            var two = root.Find("NavKey_2");
+            var five = root.Find("NavKey_5");
+            if (!one || !two || !five || !one.GetComponent<MeshRenderer>()) return;
+            root.gameObject.AddComponent<P1NavDeck>().Assemble(one, two, five);
+            foreach (char sector in P1NavDeck.Sectors)
+            {
+                string letter = sector.ToString();
+                Key("NavKey_" + letter, () => Type(letter));
+            }
         }
 
         // 일시정지 메뉴는 P1Polish가 나중에 만들 수도 있어서 생긴 뒤에 연결한다
@@ -172,7 +190,12 @@ namespace Houston.P1
 
         void Claim() { want = true; claimFrame = Time.frameCount; }
 
-        void Type(string s) { field.text += s; Claim(); }
+        void Type(string s)
+        {
+            field.text += s;
+            if (field.isFocused) field.MoveTextEnd(false);
+            Claim();
+        }
 
         void Clean(string raw)
         {
@@ -228,9 +251,12 @@ namespace Houston.P1
             }
 
             if (!menu) HookMenu();
+            bool operating = controls && controls.CanOperate(confirm.transform);
+            if (operating && !wasOperating) Claim();
+            wasOperating = operating;
             var mouse = Mouse.current; var kb = Keyboard.current;
             bool clickedAway = mouse != null && (mouse.leftButton.wasPressedThisFrame || mouse.rightButton.wasPressedThisFrame) && claimFrame != Time.frameCount;
-            if (clickedAway || (kb != null && kb.escapeKey.wasPressedThisFrame) || HoustonPauseMenu.Paused)
+            if ((controls && !operating) || clickedAway || (kb != null && kb.escapeKey.wasPressedThisFrame) || HoustonPauseMenu.Paused)
             {
                 want = false;
                 if (field.isFocused) field.DeactivateInputField();
@@ -248,7 +274,7 @@ namespace Houston.P1
         void Draw(bool on)
         {
             bool blink = Mathf.Repeat(Time.unscaledTime, 1f) < 0.55f;
-            Set(title, on ? "구역 입력 중" : "클릭해서 구역 입력");
+            Set(title, on ? "구역 입력  A-H + 1-8" : "클릭해서 구역 입력");
             string typed = field.text;
             Set(value, on ? typed + (blink ? "_" : " ") : typed.Length > 0 ? typed : "- - -");
             title.color = on ? Bright : Dim;

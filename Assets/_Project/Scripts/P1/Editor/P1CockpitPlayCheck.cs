@@ -92,6 +92,10 @@ namespace Houston.P1.EditorTests
                 var hits = new List<RaycastResult>();
                 EventSystem.current.RaycastAll(new PointerEventData(EventSystem.current) { position = point }, hits);
                 Check(hits.Count > 0 && hits[0].gameObject.transform.IsChildOf(rect), "NAV pointer blocked");
+                var sector = Object.FindAnyObjectByType<P1LocationConfirm>();
+                var input = (TMP_InputField)new SerializedObject(sector).FindProperty("sectorInput").objectReferenceValue;
+                if (!input.isFocused) return false; // TMP가 다음 프레임에 포커스를 적용한다.
+                CheckSectorKeys(controls, cam, input);
                 var menu = controls.GetComponent<HoustonPauseMenu>();
                 menu.SetPaused(true);
                 Check(!controls.CanOperate(button), "pause did not block panel");
@@ -108,6 +112,54 @@ namespace Houston.P1.EditorTests
             if (stationIndex == StationButtons.Length) display.pilot.rotation = display.views[1].rotation;
             return false;
         }
+        static void CheckSectorKeys(P1BasicControls controls, Camera cam, TMP_InputField input)
+        {
+            Physics.SyncTransforms();
+            void ClickKey(string suffix)
+            {
+                var key = GameObject.Find("P1_NavConsole_01/NavKey_" + suffix);
+                Check(key && key.TryGetComponent<Collider>(out _), "missing key " + suffix);
+                var point = cam.WorldToScreenPoint(key.GetComponent<Collider>().bounds.center);
+                Check(point.z > 0 && cam.pixelRect.Contains((Vector2)point), "key out of view " + suffix);
+                controls.SendMessage("PressAt", (Vector2)point);
+            }
+
+            input.ProcessEvent(new Event { type = EventType.KeyDown, character = 'c' });
+            input.ProcessEvent(new Event { type = EventType.KeyDown, character = '2' });
+            Check(input.text == "C-2", "NAV keyboard c2 gave " + input.text);
+            ClickKey("Clear");
+            foreach (char letter in "ABCDEFGH0123456789")
+            {
+                ClickKey(letter.ToString());
+                Check(input.text == letter.ToString(), "key " + letter + " gave " + input.text);
+                ClickKey("Clear");
+                Check(input.text == "", "CLR");
+            }
+            ClickKey("C");
+            ClickKey("2");
+            Check(input.text == "C-2", "NAV separator");
+            var feedback = (TMP_Text)new SerializedObject(Object.FindAnyObjectByType<P1LocationConfirm>())
+                .FindProperty("feedbackText").objectReferenceValue;
+            ClickKey("Enter");
+            Check(feedback.text == "TAKE AN OBSERVATION PHOTO FIRST", "ENT did not submit");
+            Check(input.text == "C-2" && !Object.FindAnyObjectByType<P1LocationConfirm>().HasConfirmedPosition, "NAV before photo");
+            ClickKey("Clear");
+            foreach (string id in new[] { "N", "S", "E", "W", "Move" })
+            {
+                var button = GameObject.Find("P1_NavConsole_01/Button_" + id);
+                Check(button && controls.CanOperate(button.transform), "NAV control " + id);
+                var point = cam.WorldToScreenPoint(button.GetComponent<Collider>().bounds.center);
+                Check(point.z > 0 && cam.pixelRect.Contains((Vector2)point), "NAV control out of view " + id);
+                var hits = new List<RaycastResult>();
+                EventSystem.current.RaycastAll(new PointerEventData(EventSystem.current) { position = point }, hits);
+                Check(hits.Count == 0 || !(hits[0].module is GraphicRaycaster), "NAV UI covering " + id);
+                Check(Physics.Raycast(cam.ScreenPointToRay(point), out var hit, 8f,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) && hit.collider.gameObject == button,
+                    "NAV control picking " + id);
+            }
+            Debug.Log("P1 keypad passed: focus, A-H, 0-9, CLR, C-2, ENT, N/S/E/W/GO");
+        }
+
         static void CheckWreckButtonReachable()
         {
             var button=Object.FindObjectsByType<P1WorldButton>().Single(b=>b.name=="Button_Shoot");
@@ -163,7 +215,7 @@ namespace Houston.P1.EditorTests
             Debug.Log("P1 ending verified: "+expected+" / "+mission.State.EndingText.Replace("\n"," / "));
             if(++run==3)
             {
-                Debug.Log("P1 COCKPIT PLAY CHECK PASSED: SEQ01-08 / ENDINGS 01, 02, 03");
+                Debug.Log("P1 COCKPIT PLAY CHECK PASSED: SEQ01-09 / ENDINGS 01, 02, 03");
                 Finish(true);
                 return;
             }
@@ -201,7 +253,8 @@ namespace Houston.P1.EditorTests
                     Press("Button_Shoot");Check(original.HasTakenPhoto && screen.texture.name=="T_P1_WreckObservation_02","HX-12");
                     Press("Button_Delete");Check(!screen.enabled,"delete");Press("Button_Shoot");
                     field.text="A-2";input.Submit();Check(!input.HasConfirmedPosition,"2051 coordinate rejected");
-                    field.text="C-2";input.Submit();Check(input.HasConfirmedPosition,"2071 fix");
+                    Press("NavKey_Clear");Press("NavKey_C");Press("NavKey_2");Press("NavKey_Enter");
+                    Check(input.HasConfirmedPosition && input.ConfirmedSector=="C-2","2071 keypad fix");
                     step++;return;
                 }
                 var s=mission.State;
@@ -235,12 +288,16 @@ namespace Houston.P1.EditorTests
                         if(!Fly(s,"ENNEENE"))return;
                         Check(s.Outage && s.Position.EndsWith("(5,4)") && s.Fault=="SX6543","outage at (5,4)");
                         Press("Button_Move");Check(!s.Moving,"MOVE disabled in outage");
-                        // 확정안 SEQ04: 노브 300° → 180°
-                        for(int k=0;k<10;k++)Press("SystemKnob");Press("Button_Restart");Check(s.KnobStepOneDone,"knob 300");
-                        for(int k=0;k<8;k++)Press("SystemKnob");Press("Button_Restart");Check(!s.Outage,"knob 180");
+                        // Play the same two repair-panel knobs the pilot can see.
+                        View(3);
+                        for(int k=0;k<10;k++) Press("Knob_01");
+                        Check(s.Outage && P1RepairControls.Active.OutageAngle(0)==300,"first knob only");
+                        for(int k=0;k<6;k++) Press("Knob_02");
+                        Check(P1RepairControls.Active.OutageAngle(1)==180,"second knob 180");
                         moves=0;break;
                     case 4:
                         // 북2 동2 북1 동1 북1 → (8,8) = E-4
+                        if(s.Outage)return;
                         if(!Fly(s,"NNEENEN"))return;
                         Check(s.Stage==P1Stage.SurveyA && s.Position=="E-4","A orbit E-4");
                         View(1);Press("Button_Shoot");Check(!s.HasPhoto,"no site yet");Press("Button_Scan");Check(!s.Scanned,"scan needs site");
@@ -249,7 +306,7 @@ namespace Houston.P1.EditorTests
                         // A-01 E-5: 정밀 스캔 실패 (재시도 가능)
                         if(!Fly(s,"N"))return;
                         Check(s.Position=="E-5" && s.CurrentSite==0,"site 01");View(1);
-                        Press("Button_Shoot");Press("Button_Scan");mission.PrecisionScan();
+                        Press("Button_Shoot");Press("Button_Scan");mission.AdvanceScan(true,10f);
                         Check(!s.PrecisionDone && s.Message.Contains("FAILED"),"A-01 unsuitable");
                         moves=0;break;
                     case 6:
@@ -257,9 +314,14 @@ namespace Houston.P1.EditorTests
                         // A-02 F-4: SCAN 10초 → A44202
                         Check(s.Position=="F-4" && s.CurrentSite==1,"site 02");View(1);
                         Press("Button_Shoot");Check(s.HasPhoto,"site photo");Press("Button_Scan");Check(s.SurveyLog.Contains("0.94 G"),"surface scan");
-                        mission.SetPrecisionHold(4);Check(s.SurveyLog.Contains("PRECISION"),"hold shown");
-                        mission.PrecisionScan();Check(s.PrecisionDone && s.SurveyLog.Contains("ID CODE : A44202"),"precision scan A44202");
-                        View(0);Press("Button_N");Check(s.Position=="D-4" && s.Stage==P1Stage.CourseCorrection,"drift D-4");
+                        mission.AdvanceScan(true,9f);
+                        Press("Button_Delete");
+                        mission.AdvanceScan(true,10f);
+                        Check(!s.LoggedA && !s.HasPhoto && s.PrecisionHold==0,"deleted photo cannot be scanned");
+                        Press("Button_Shoot");Press("Button_Scan");
+                        mission.AdvanceScan(true,4f);Check(s.SurveyLog.Contains("PRECISION"),"hold shown");
+                        mission.AdvanceScan(true,6f);Check(s.PrecisionDone && s.SurveyLog.Contains("0.94 G") && s.SurveyLog.Contains("RADIATION : LOW") && s.SurveyLog.Contains("ID CODE : A44202"),"precision scan A44202");
+                        View(0);Press("Button_N");Check(s.Position=="F-4","heading must not launch");Press("Button_Move");Check(s.Position=="D-4" && s.Stage==P1Stage.CourseCorrection,"drift D-4");
                         break;
                     case 7:
                         // D-4↔E-4 통로 파손, D-5 장애물: 경고만
@@ -275,8 +337,11 @@ namespace Houston.P1.EditorTests
                         Check(s.Stage==P1Stage.SurveyB && s.Position=="F-5","B orbit F-5");View(1);
                         Press("Button_Scan");Check(!s.LoggedB,"B scan needs photo");
                         Press("Button_Shoot");Check(s.HasPhoto,"B photo");Press("Button_Scan");Check(!s.LoggedB,"B needs 10 s hold");
-                        mission.SetPrecisionHold(5);Check(s.SurveyLog.Contains("PRECISION"),"B hold shown");
-                        mission.PrecisionScan();
+                        mission.AdvanceScan(true,5f);Check(s.SurveyLog.Contains("PRECISION"),"B hold shown");
+                        mission.AdvanceScan(false,0);
+                        mission.AdvanceScan(true,9.75f);
+                        Check(!s.LoggedB && s.PrecisionHold==9.75f,"B needs uninterrupted hold");
+                        mission.AdvanceScan(true,.25f);
                         Check(s.LoggedB && s.SurveyLog.Contains("ID CODE : B447D1") && s.SurveyLog.Contains("GRAVITY : 1.24 G") &&
                               s.SurveyLog.Contains("TEMPERATURE : -12 C") && s.SurveyLog.Contains("PRESSURE : 1.10 atm"),"KE-447D data / B447D1");
                         // 확정안 SEQ07: 귀환 가동 → SX3852, REBOOT 비활성
@@ -317,6 +382,11 @@ namespace Houston.P1.EditorTests
                         var approve=Object.FindObjectsByType<Button>(FindObjectsInactive.Include).Single(x=>x.name=="Button_CONTROL APPROVED");
                         if(!approve.gameObject.activeInHierarchy)return;
                         Check(approve.interactable,"approval button shown");
+                        GameObject.Find("Button_REPORT LOSS").GetComponent<Button>().onClick.Invoke();
+                        approve.onClick.Invoke(); // cancel loss report
+                        Check(s.AwaitingApproval && !s.ControlStable,"cancel must not authorize");
+                        s.ConfirmControlStable();
+                        Check(!s.ControlStable,"no premature survival");
                         approve.onClick.Invoke();
                         Check(s.Stage==P1Stage.AutoReturn,"auto return");
                         break;
@@ -331,6 +401,38 @@ namespace Houston.P1.EditorTests
                         Check(string.Join(",",visited)=="E-4,E-3,D-3,C-3,C-2,B-2,B-1","auto path "+string.Join(",",visited));
                         Check(s.Position=="B-1" && s.EndingText.Contains("MISSION HOUSTON") && s.EndingText.Contains("PILOT RETURNED") &&
                               s.EndingText.Contains("HABITABLE PLANET DISCOVERED") && s.EndingText.Contains("MISSION SUCCESS"),"ending 01 text");
+                        break;
+                    case 16:
+                    {
+                        var home=mission.GetComponent<P1Homecoming>();
+                        if(!home || !home.Reply || !home.Reply.gameObject.activeInHierarchy)return;
+                        Check(!s.ControlStable && s.CrewReport=="" && !home.CreditsVisible,"await medical confirmation");
+                        var canvas = GameObject.Find("P1_Homecoming");
+                        Check(canvas && !canvas.GetComponentInChildren<AudioSource>(true), "ending must be text only");
+                        home.Reply.onClick.Invoke();
+                        Check(s.ControlStable && s.CrewReport.Contains("PILOT STATUS: ALIVE") &&
+                            s.CrewReport.Contains("CONTROL STATUS: STABLE") && s.CrewReport.Contains("COLONIZATION DATA: SECURED"),"crew status");
+                        break;
+                    }
+                    case 17:
+                    case 18:
+                    {
+                        var screen = GameObject.Find("P1_Homecoming/Downlink").transform;
+                        string line = screen.Find("Message").GetComponentInChildren<Text>().text;
+                        string speaker = screen.Find("Status").GetComponentInChildren<Text>().text;
+                        string expected = step == 17 ? "관제실, 들려? 나 돌아왔어." : "들려. 임무 성공이야.";
+                        if (line != expected)
+                        {
+                            Check(!mission.GetComponent<P1Homecoming>().CreditsVisible, "missing subtitle " + expected);
+                            return;
+                        }
+                        Check(speaker.StartsWith(step == 17 ? "P1" : "P2"), "subtitle speaker");
+                        Debug.Log("P1 SEQ09 subtitle passed: " + speaker + " / " + line);
+                        break;
+                    }
+                    case 19:
+                        if(!mission.GetComponent<P1Homecoming>().CreditsVisible || !GameObject.Find("P1_EndingMenu"))return;
+                        Debug.Log("P1 SEQ09 subtitles, crew record and credits passed");
                         NextEnding(P1Ending.Returned);return;
                     case 20:
                         // 엔딩 02: E-4를 먼저 가면 경유지로 치지 않음 → 위험 진입 3회

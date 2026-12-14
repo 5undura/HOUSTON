@@ -57,7 +57,12 @@ namespace Houston.P1
                 if (group && group.gameObject.activeSelf) group.gameObject.SetActive(false);
                 return;
             }
-            since += Time.unscaledDeltaTime;
+            if (s.Ending == P1Ending.Returned)
+            {
+                var home = GetComponent<P1Homecoming>();
+                if (!home || !home.CreditsVisible) return;
+            }
+            since += Time.deltaTime;
             if (since < Delay) return;
             if (!group) Build();
             if (!group.gameObject.activeSelf)

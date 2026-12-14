@@ -17,8 +17,6 @@ namespace Houston.P1
         Camera cam;
         P1BasicControls controls;
         Collider scanCollider;
-        float hold;
-        bool fired;
 
         public static void Attach(P1Mission m)
         {
@@ -87,28 +85,7 @@ namespace Houston.P1
                 var ray = cam.ScreenPointToRay(mouse.position.ReadValue());
                 holding = scanCollider.Raycast(ray, out _, 6f);
             }
-            var s = mission.State;
-            if (holding && s.CanPrecisionScan)   // 행성 A 탐사 지점, 행성 B(확정안 SEQ06) 모두 SCAN 10초
-            {
-                hold += Time.unscaledDeltaTime;
-                if (!fired && hold >= SecondsNeeded) { fired = true; mission.PrecisionScan(); }
-                else if (!fired && (int)(hold * 4) != (int)((hold - Time.unscaledDeltaTime) * 4)) mission.SetPrecisionHold(hold);
-            }
-            else if (hold > 0)
-            {
-                hold = 0; fired = false;
-                mission.SetPrecisionHold(0);
-            }
-        }
-
-        float SecondsNeeded
-        {
-            get
-            {
-                var f = typeof(P1Mission).GetField("scenario", BindingFlags.NonPublic | BindingFlags.Instance);
-                var sc = f != null ? f.GetValue(mission) as P1Scenario : null;
-                return sc != null && sc.precisionHoldSeconds > 0 ? sc.precisionHoldSeconds : 10f;
-            }
+            mission.AdvanceScan(holding && Application.isFocused, Time.deltaTime);
         }
     }
 }
