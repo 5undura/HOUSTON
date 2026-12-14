@@ -18,6 +18,7 @@ namespace Houston.P1
         Vector3 camBase;
         bool camBaseSet;
         bool wasOutage, wasFuelAlarm;
+        float lossSeconds;
         float outageT;
         UnityEngine.UI.Image dark;
         float ambient0 = -1f;
@@ -92,7 +93,9 @@ namespace Houston.P1
             var s = mission.State;
             bool outage = s.Outage;
             // 확정안 SEQ07~08: 귀환 연료 부족(SX3852)부터 E-4 도착까지 경고음·붉은 경고등
-            bool fuelAlarm = s.EmergencyAlarm;
+            bool shipLost = s.Ending == P1Ending.Overload;
+            lossSeconds = shipLost ? lossSeconds + Time.deltaTime : 0f;
+            bool fuelAlarm = s.EmergencyAlarm || (shipLost && lossSeconds < .8f);
             bool redAlert = s.Stage == P1Stage.CourseCorrection || fuelAlarm;
             if (fuelAlarm && !wasFuelAlarm) P2.P2Sfx.Play(P2.P2Sfx.Kind.Error, 0.9f);
             wasFuelAlarm = fuelAlarm;
@@ -104,12 +107,14 @@ namespace Houston.P1
             float k = 1f;
             if (outage) k = outageT < 0.6f ? (Random.value < 0.5f ? 0.05f : 0.6f) : (Random.value < 0.01f ? 0.35f : 0.06f);
             else if (fuelAlarm) k = Random.value < 0.02f ? 0.3f : 0.55f;   // E-4 도착하면 조명 복구
+            if (shipLost) k *= Mathf.Clamp01(1f - lossSeconds);
             for (int i = 0; i < lights.Length; i++) if (lights[i]) lights[i].intensity = baseIntensity[i] * k;
             RenderSettings.ambientIntensity = ambient0 * Mathf.Lerp(0.15f, 1f, k);
             RenderSettings.ambientLight = ambientColor0 * Mathf.Lerp(0.15f, 1f, k);   // Flat 주변광은 색으로 줄여야 함
             if (dark)
             {
                 float a = outage || fuelAlarm ? Mathf.Lerp(0.45f, 0.15f, k) : 0f;
+                if (shipLost) a = Mathf.SmoothStep(0f, 1f, lossSeconds);
                 var dc = dark.color; dc.a = Mathf.MoveTowards(dc.a, a, Time.unscaledDeltaTime * (outage ? 6f : 1.2f)); dark.color = dc;
             }
 

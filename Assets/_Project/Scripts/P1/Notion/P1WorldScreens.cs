@@ -16,7 +16,8 @@ namespace Houston.P1
         TMP_Text flightSrc, systemSrc, repairSrc, sampleSrc;
         TMP_InputField codeInput;
         TMP_Text radar, scan, pc, repair, hint;
-        GameObject lossAsk, approve;
+        GameObject lossAsk, approve, approvalLost;
+        bool confirmingLoss;
         CanvasGroup ending;
         Text endingText;
         Image endingTitle;
@@ -27,6 +28,7 @@ namespace Houston.P1
         Image reticle;
         GameObject focusHint, operateHint, releaseHint;
         P1Ending shownEnding;
+        float lossDelay;
         TMP_FontAsset font;
 
         static readonly Color Green = new Color(0.55f, 1f, 0.65f);
@@ -247,15 +249,39 @@ namespace Houston.P1
             // 확정안 SEQ08: P1·P2는 음성으로만 이어져 있어서, 관제가 승인했다고 말하면 조종사가 이 버튼으로 받는다.
             // RT-2751이 PC에 뜬 뒤에만 보인다.
             HoustonUI.EnsureEventSystem();
-            var b = HoustonUI.Button(c.transform, "", new Vector2(0f, -250f), new Vector2(420f, 64f), 22, () => mission.ConfirmControlApproval());
+            TextMeshProUGUI label = null, lostLabel = null;
+            var b = HoustonUI.Button(c.transform, "", new Vector2(-125f, -248f), new Vector2(360f, 56f), 22, () =>
+            {
+                if (HoustonPauseMenu.Paused) return;
+                if (confirmingLoss) { SetLossPrompt(false); return; }
+                mission.ConfirmControlApproval();
+            });
             b.name = "Button_CONTROL APPROVED";
-            var label = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
+            label = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
             label.transform.SetParent(b.transform, false);
             var lr = label.rectTransform; lr.anchorMin = Vector2.zero; lr.anchorMax = Vector2.one; lr.offsetMin = lr.offsetMax = Vector2.zero;
             label.font = font; label.text = "CONTROL APPROVED"; label.fontSize = 26f; label.color = HoustonUI.Phosphor;
             label.alignment = TextAlignmentOptions.Center; label.raycastTarget = false;
             approve = b.gameObject;
             approve.SetActive(false);
+            var lost = HoustonUI.Button(c.transform, "", new Vector2(190f, -248f), new Vector2(240f, 56f), 20, () =>
+            {
+                if (HoustonPauseMenu.Paused) return;
+                if (confirmingLoss) mission.ReportControlLost();
+                else SetLossPrompt(true);
+            });
+            lost.name = "Button_REPORT LOSS";
+            approvalLost = lost.gameObject;
+            approvalLost.SetActive(false);
+            lostLabel = Instantiate(label, lost.transform, false);
+            lostLabel.fontSize = 19;
+            void SetLossPrompt(bool confirm)
+            {
+                confirmingLoss = confirm;
+                label.text = confirm ? "취소" : "관제 승인 · 업링크 수신";
+                lostLabel.text = confirm ? "신호 두절 확정 · 임무 종료" : "관제 신호 두절?";
+            }
+            SetLossPrompt(false);
         }
 
         void Update()
@@ -298,12 +324,13 @@ namespace Houston.P1
             if (approve && approve.activeSelf != s.AwaitingApproval)
             {
                 approve.SetActive(s.AwaitingApproval);
+                approvalLost.SetActive(s.AwaitingApproval);
                 if (s.AwaitingApproval) { Cursor.lockState = CursorLockMode.None; Cursor.visible = true; }
             }
 
             hintTimer -= Time.unscaledDeltaTime;
             bool guiding = controls && controls.isActiveAndEnabled && !HoustonPauseMenu.Paused &&
-                !s.AwaitingApproval && s.Ending == P1Ending.None;
+                !s.AwaitingApproval && s.Stage != P1Stage.AutoReturn && s.Ending == P1Ending.None;
             bool locked = guiding && controls.HasFocus;
             reticle.enabled = guiding && !locked && Cursor.lockState == CursorLockMode.Locked;
             bool aimed = reticle.enabled && controls.AimedLabel != null;
@@ -313,19 +340,30 @@ namespace Houston.P1
             hint.text = aimed ? controls.AimedLabel : "패널 고정";
             hintGroup.alpha = !guiding ? 0f : locked || aimed ? 1f : Mathf.Clamp01(hintTimer / 2f);
 
+            if (s.Ending == P1Ending.Returned)
+            {
+                if (shownEnding != P1Ending.Returned)
+                {
+                    shownEnding = s.Ending;
+                    gameObject.AddComponent<P1Homecoming>().Begin(s);
+                }
+                return;
+            }
             if (s.Ending != P1Ending.None && s.Ending != shownEnding)
             {
                 shownEnding = s.Ending;
-                string key = s.Ending == P1Ending.Returned ? "End_Return" : s.Ending == P1Ending.Overload ? "End_ShipLost" : "End_ControlLost";
+                lossDelay = s.Ending == P1Ending.Overload ? 1.2f : 0f;
+                string key = s.Ending == P1Ending.Overload ? "End_ShipLost" : "End_ControlLost";
                 var skin = HoustonUISkin.Load();
                 var sp = skin ? skin.GetLabel(key) : null;
                 endingTitle.sprite = sp; endingTitle.enabled = sp;
-                if (endingArt) endingArt.color = s.Ending == P1Ending.Returned ? new Color(0.5f, 0.6f, 0.55f) : new Color(0.45f, 0.16f, 0.14f);
+                if (endingArt) endingArt.color = new Color(0.45f, 0.16f, 0.14f);
                 // 확정안 SEQ09 엔딩 문구
-                endingText.text = (sp ? "" : (s.Ending == P1Ending.Returned ? "ENDING 01  EARTH RETURN" : s.Ending == P1Ending.Overload ? "ENDING 02  SHIP LOST" : "ENDING 03  CONTROL LOST") + "\n\n") +
+                endingText.text = (sp ? "" : (s.Ending == P1Ending.Overload ? "ENDING 02  SHIP LOST" : "ENDING 03  CONTROL LOST") + "\n\n") +
                                   s.EndingText;
             }
-            if (ending) ending.alpha = Mathf.MoveTowards(ending.alpha, shownEnding != P1Ending.None ? 1f : 0f, Time.unscaledDeltaTime * 0.5f);
+            if (lossDelay > 0f && shownEnding == P1Ending.Overload) { lossDelay -= Time.deltaTime; return; }
+            if (ending) ending.alpha = Mathf.MoveTowards(ending.alpha, shownEnding != P1Ending.None ? 1f : 0f, Time.deltaTime);
         }
     }
 }

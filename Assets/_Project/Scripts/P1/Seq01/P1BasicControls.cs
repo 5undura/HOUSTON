@@ -35,9 +35,10 @@ namespace Houston.P1
         private bool ModalOpen => mission && mission.State != null &&
             (mission.State.AwaitingApproval || mission.State.Stage == P1Stage.Ending);
         public bool CanOperate(Transform part) => focused && aligned && !waitForRelease &&
-            !HoustonPauseMenu.Paused && !ModalOpen && part && part.IsChildOf(focused.transform);
+            !HoustonPauseMenu.Paused && !ModalOpen && !AutoReturning && part && part.IsChildOf(focused.transform);
 
-        public Transform FocusedView => focused ? focused.View : null;
+        private bool AutoReturning => mission && mission.State != null && mission.State.Stage == P1Stage.AutoReturn;
+        public Transform FocusedView => AutoReturning ? navigationView : focused ? focused.View : null;
         public string AimedLabel => aimed ? aimed.Label : null;
 
         private void Awake()
@@ -99,6 +100,14 @@ namespace Houston.P1
                 SetCursor(true);
                 return;
             }
+            if (AutoReturning && navigationView)
+            {
+                focused = aimed = null;
+                if (!smoother) smoother = GetComponent<P1ViewSmoother>();
+                if (smoother) smoother.TurnTo(navigationView.rotation);
+                else transform.rotation = navigationView.rotation;
+                return;
+            }
             if (HasFocus && !aligned)
             {
                 if (smoother) aligned = smoother.TurnTo(focused.View.rotation);
@@ -150,7 +159,7 @@ namespace Houston.P1
 
         public bool FocusAimedPanel()
         {
-            if (!isActiveAndEnabled || HasFocus || HoustonPauseMenu.Paused || ModalOpen) return false;
+            if (!isActiveAndEnabled || HasFocus || HoustonPauseMenu.Paused || ModalOpen || AutoReturning) return false;
             focused = AimedPanel();
             if (!focused) return false;
             smoother = GetComponent<P1ViewSmoother>();

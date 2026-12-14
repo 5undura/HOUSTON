@@ -95,16 +95,18 @@ namespace Houston.P1
                     return s.Moving ? "이동 중" : "소행성대";
                 case P1Stage.SurveyA:
                     if (s.Moving) return "이동 중";
-                    if (s.PrecisionDone) return "정밀 스캔 완료";
+                    if (s.PrecisionDone) return "MOVE · 출발";
                     if (s.CurrentSite < 0) return "행성 A 궤도";
                     if (!s.HasPhoto) return "사진 없음";
-                    return s.Scanned ? "스캔 완료" : "스캔 대기";
+                    if (s.Message.StartsWith("PRECISION SCAN FAILED")) return "탐사 지점 부적합";
+                    return "SCAN 10초";
                 case P1Stage.CourseCorrection:
                     if (blocked) return "충돌 경고";
                     return s.Moving ? "이동 중" : "표류 · 항로 없음";
                 case P1Stage.SurveyB:
+                    if (s.LoggedB) return "MOVE · 귀환";
                     if (!s.HasPhoto) return "사진 없음";
-                    return s.LoggedB ? "스캔 완료" : "스캔 대기";
+                    return "SCAN 10초";
                 case P1Stage.Emergency:
                     return "비상";
                 case P1Stage.ReturnFault:
