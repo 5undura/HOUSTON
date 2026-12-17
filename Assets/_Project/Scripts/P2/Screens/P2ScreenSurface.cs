@@ -31,6 +31,7 @@ namespace Houston.P2
         static int s_count;
         protected RectTransform Root;
         protected Font UIFont;
+        Font pixelFont;
         RenderTexture rt;
         Material mat;
         float flickerSeed;
@@ -45,7 +46,9 @@ namespace Houston.P2
         protected virtual void Awake()
         {
             if (!target) target = GetComponent<Renderer>();
-            UIFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            // 2026-12-18 텍스처 통일: 모든 P2 화면을 터미널과 같은 픽셀 폰트로 (없으면 기본 글꼴)
+            pixelFont = Resources.Load<Font>("P1/Fonts/GalmuriMono11");
+            UIFont = pixelFont ? pixelFont : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             BuildSurface();
             BuildContent();
         }
@@ -157,11 +160,12 @@ namespace Houston.P2
             t.gameObject.layer = 5;
             t.transform.SetParent(Root, false);
             t.font = UIFont;
-            t.fontSize = size;
+            // 픽셀 폰트는 12px 설계라, 렌더 배율(2)에서 글자 크기 6 = 정확히 1배, 12 = 2배. 그 사이 크기는 획이 뭉개진다
+            if (UIFont && UIFont == pixelFont) size = size <= 8 ? 6 : 12 * Mathf.Max(1, Mathf.RoundToInt(size / 12f));
             t.color = color;
             t.alignment = align;
             t.horizontalOverflow = HorizontalWrapMode.Wrap;
-            t.verticalOverflow = VerticalWrapMode.Truncate;
+            t.verticalOverflow = h < size * 1.4f ? VerticalWrapMode.Overflow : VerticalWrapMode.Truncate;   // 한 줄짜리 칸이 줄 높이보다 작으면 잘려 안 보였음
             t.supportRichText = true;
             t.raycastTarget = false;
             t.text = text;

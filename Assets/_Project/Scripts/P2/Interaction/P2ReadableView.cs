@@ -1,4 +1,5 @@
 ﻿using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace Houston.P2
 {
@@ -19,12 +20,45 @@ namespace Houston.P2
 
         public override string Prompt => prompt;
         public override float FocusFov => 50f;
+        // 2026-12-18: 종이 전체가 보이는 거리에선 본문 글자가 화면에서 9px 남짓이라 못 읽음 → 휠(또는 클릭)로 확대, 마우스로 둘러보기
+        public override string FocusHint => zoomTarget > 0f ? "휠 축소|마우스 둘러보기|ESC 나가기" : "휠 확대|ESC 나가기";
+        const float ZoomIn = 0.42f;   // 확대하면 거리 42% (약 2.4배)
+        float zoom, zoomTarget, focusAt;
+        Vector2 pan;
 
         void Awake() { rend = GetComponentInChildren<Renderer>(); }
 
         // 2026-12-12 플레이 테스트: 매뉴얼·의료 기록·도면 작은 글씨가 PSX 화면(세로 240줄)에서 뭉개져 못 읽음
         // → 종이를 크게 보는 동안만 PSX 해상도를 올리고 디더를 줄인다 (나가면 원래대로)
-        protected override void OnFocusChanged(bool focused) => ReadFocus.Set(focused);
+        protected override void OnFocusChanged(bool focused)
+        {
+            ReadFocus.Set(focused);
+            zoomTarget = 0f; pan = Vector2.zero; focusAt = Time.unscaledTime;
+        }
+
+        void Update()
+        {
+            if (Focused)
+            {
+                var m = Mouse.current;
+                if (m != null && Time.unscaledTime - focusAt > 0.25f)
+                {
+                    float wheel = m.scroll.ReadValue().y;
+                    bool before = zoomTarget > 0f;
+                    if (wheel > 0.01f) zoomTarget = 1f;
+                    else if (wheel < -0.01f) zoomTarget = 0f;
+                    if (m.leftButton.wasPressedThisFrame) zoomTarget = zoomTarget > 0f ? 0f : 1f;
+                    if (zoomTarget > 0f != before) { P2Sfx.Play(P2Sfx.Kind.Paper, 0.35f); if (zoomTarget == 0f) pan = Vector2.zero; }
+                    if (zoomTarget > 0f)
+                    {
+                        pan += m.delta.ReadValue() * 0.004f;
+                        pan.x = Mathf.Clamp(pan.x, -1f, 1f); pan.y = Mathf.Clamp(pan.y, -1f, 1f);
+                    }
+                }
+            }
+            else zoomTarget = 0f;
+            zoom = Mathf.MoveTowards(zoom, zoomTarget, Time.unscaledDeltaTime * 4f);
+        }
 
         internal static class ReadFocus
         {
@@ -87,8 +121,12 @@ namespace Houston.P2
             }
             float size = Mathf.Max(b.size.x, b.size.y, b.size.z);
             float d = distance > 0f ? distance : Mathf.Max(0.16f, size * 0.5f / Mathf.Tan(FocusFov * 0.5f * Mathf.Deg2Rad) * 0.95f);
-            position = b.center + centerOffset + normal * d;
             rotation = Quaternion.LookRotation(-normal, up);
+            float z = zoom * zoom * (3f - 2f * zoom);
+            // 확대 중엔 화면에 보이는 만큼만 남기고 종이 끝까지 둘러볼 수 있게 (보이는 반폭 = 종이 반폭 × 확대 거리 비율)
+            float half = size * 0.5f * (1f - ZoomIn);
+            Vector3 offset = (rotation * Vector3.right * pan.x + rotation * Vector3.up * pan.y) * half * z;
+            position = b.center + centerOffset + normal * d * Mathf.Lerp(1f, ZoomIn, z) + offset;
         }
 
         bool TryMeshNormal(out Vector3 normal)
