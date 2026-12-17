@@ -16,17 +16,37 @@ namespace Houston.P2
         [Tooltip("0이면 크기에 맞춰 자동")] public float distance = 0f;
         [Tooltip("월드 기준 보정 (예: 화이트보드는 판 높이로)")] public Vector3 centerOffset;
         public string prompt = "읽기";
+        [Header("바인더 (비워 두면 낱장 종이)")]
+        [Tooltip("넘겨 볼 페이지 그림. 열면 pageRenderer에 차례로 보여 준다")] public Texture[] pages;
+        [Tooltip("열었을 때만 보이는 페이지 종이 (닫혀 있을 땐 숨김)")] public Renderer pageRenderer;
+        int page;
         Renderer rend;
 
         public override string Prompt => prompt;
         public override float FocusFov => 50f;
         // 2026-12-18: 종이 전체가 보이는 거리에선 본문 글자가 화면에서 9px 남짓이라 못 읽음 → 휠(또는 클릭)로 확대, 마우스로 둘러보기
-        public override string FocusHint => zoomTarget > 0f ? "휠 축소|마우스 둘러보기|ESC 나가기" : "휠 확대|ESC 나가기";
+        public override string FocusHint =>
+            (IsBinder ? "A/D 넘기기 " + (page + 1) + "/" + pages.Length + "|" : "") +
+            (zoomTarget > 0f ? "휠 축소|마우스 둘러보기|ESC 나가기" : "휠 확대|ESC 나가기");
+        bool IsBinder => pageRenderer && pages != null && pages.Length > 0;
         const float ZoomIn = 0.42f;   // 확대하면 거리 42% (약 2.4배)
         float zoom, zoomTarget, focusAt;
         Vector2 pan;
 
-        void Awake() { rend = GetComponentInChildren<Renderer>(); }
+        void Awake()
+        {
+            rend = IsBinder ? pageRenderer : GetComponentInChildren<Renderer>();
+            if (IsBinder) pageRenderer.enabled = false;
+        }
+
+        // 2026-12-18 사용자 제안(발더스 게이트 3 책장): 매뉴얼을 바인더에 묶고, 열면 페이지를 A/D로 넘긴다
+        void ShowPage()
+        {
+            page = Mathf.Clamp(page, 0, pages.Length - 1);
+            var m = pageRenderer.material;    // 실행 중 복사본
+            m.SetTexture("_BaseMap", pages[page]);
+            if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", pages[page]);
+        }
 
         // 2026-12-12 플레이 테스트: 매뉴얼·의료 기록·도면 작은 글씨가 PSX 화면(세로 240줄)에서 뭉개져 못 읽음
         // → 종이를 크게 보는 동안만 PSX 해상도를 올리고 디더를 줄인다 (나가면 원래대로)
@@ -34,12 +54,21 @@ namespace Houston.P2
         {
             ReadFocus.Set(focused);
             zoomTarget = 0f; pan = Vector2.zero; focusAt = Time.unscaledTime;
+            if (IsBinder) { pageRenderer.enabled = focused; if (focused) ShowPage(); }
         }
 
         void Update()
         {
             if (Focused)
             {
+                var kb = Keyboard.current;
+                if (IsBinder && kb != null && Time.unscaledTime - focusAt > 0.25f)
+                {
+                    int dir = (kb.dKey.wasPressedThisFrame || kb.rightArrowKey.wasPressedThisFrame ? 1 : 0) -
+                              (kb.aKey.wasPressedThisFrame || kb.leftArrowKey.wasPressedThisFrame ? 1 : 0);
+                    int next = Mathf.Clamp(page + dir, 0, pages.Length - 1);
+                    if (next != page) { page = next; ShowPage(); P2Sfx.Play(P2Sfx.Kind.Paper, 0.4f); }
+                }
                 var m = Mouse.current;
                 if (m != null && Time.unscaledTime - focusAt > 0.25f)
                 {
@@ -99,7 +128,7 @@ namespace Houston.P2
         public override void GetFocusPose(out Vector3 position, out Quaternion rotation)
         {
             if (!rend) rend = GetComponentInChildren<Renderer>();
-            var b = rend ? rend.bounds : new Bounds(transform.position, Vector3.one * 0.3f);
+            var b = IsBinder ? MeshBounds(pageRenderer) : rend ? rend.bounds : new Bounds(transform.position, Vector3.one * 0.3f);
             Vector3 normal, up;
             if (facing == Facing.Paper) { normal = transform.up; up = -transform.forward; }
             else { normal = transform.forward; up = Vector3.up; }
@@ -127,6 +156,18 @@ namespace Houston.P2
             float half = size * 0.5f * (1f - ZoomIn);
             Vector3 offset = (rotation * Vector3.right * pan.x + rotation * Vector3.up * pan.y) * half * z;
             position = b.center + centerOffset + normal * d * Mathf.Lerp(1f, ZoomIn, z) + offset;
+        }
+
+        // 숨겨 둔(꺼진) 렌더러도 자리를 알 수 있게 메시 크기로 계산
+        static Bounds MeshBounds(Renderer r)
+        {
+            var mf = r.GetComponent<MeshFilter>();
+            if (!mf || !mf.sharedMesh) return new Bounds(r.transform.position, Vector3.one * 0.3f);
+            var lb = mf.sharedMesh.bounds; var t = r.transform;
+            var b = new Bounds(t.TransformPoint(lb.center), Vector3.zero);
+            for (int i = 0; i < 8; i++)
+                b.Encapsulate(t.TransformPoint(lb.center + Vector3.Scale(lb.extents, new Vector3((i & 1) * 2 - 1, (i & 2) - 1, (i & 4) / 2 - 1))));
+            return b;
         }
 
         bool TryMeshNormal(out Vector3 normal)
