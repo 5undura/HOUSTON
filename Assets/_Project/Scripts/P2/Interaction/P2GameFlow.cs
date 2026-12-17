@@ -64,7 +64,10 @@ namespace Houston.P2
                 return;
             }
             if (ended && kb != null && kb.rKey.wasPressedThisFrame)
+            {
+                P2Progress.Reset();
                 SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex >= 0 ? SceneManager.GetActiveScene().name : gameObject.scene.name);
+            }
         }
 
         IEnumerator Begin()

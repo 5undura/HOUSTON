@@ -18,12 +18,16 @@ namespace Houston.P2
     ///  - ↑↓ 이전 명령 다시 부르기, 오타("SERCH")는 가장 가까운 명령으로
     ///  - 무전으로 불러 줄 값(좌표·코드)은 주황으로
     ///  - 애니메이션: 켤 때 위→아래 쓸기, 결과 타자 출력, 틀리면 입력줄 흔들림·빨간 번쩍
+    ///
+    /// 2026-12-18 리뷰 반영: 처음 볼 때만 화면 암전(이후엔 주사선만), 코드가 처음 받아들여지면 주황 번쩍 + 낮은 두 음,
+    /// 흔들림·번쩍은 픽셀 계단, 타자 틱은 줄마다 한 번, 한글 입력 상태여도 키 위치로 입력, 글자 크기 12(픽셀 폰트 정확히 2배)
     /// </summary>
     public sealed class P2TerminalScreen : P2ScreenSurface
     {
         [Tooltip("배경 틀 그림 (UI_P2_Screen_Terminal_01)")]
         public Texture frame;
-        const int MaxLines = 15;
+        const int MaxLines = 13;
+        const int LineChars = 51;   // 306px / 6px
         const int MaxInput = 32;
 
         struct Cmd { public string name, arg; }
@@ -44,16 +48,25 @@ namespace Houston.P2
         int blinkPhase;
         bool lastError;
         bool confirmLost;
-        P2ScreenData.Entry awaiting;    // 오류 코드 뒤 기체 모델을 기다리는 중
+        // Entry가 [Serializable]이라 Unity가 빈 인스턴스를 채워 넣어 첫 포커스부터 "모델 대기"였음 (2026-12-18 QA) → 직렬화 제외
+        [NonSerialized] P2ScreenData.Entry awaiting;    // 오류 코드 뒤 기체 모델을 기다리는 중
+        string draft = "";   // ↑로 기록을 부르기 전에 치던 것
 
+        readonly List<int> plainLen = new List<int>();   // 줄마다 태그를 뺀 글자 수 (매 프레임 정규식 안 돌게)
         Text outText, inText;
         readonly RawImage[] chipBg = new RawImage[5];
         readonly Text[] chipText = new Text[5];
         RawImage inFill, wipe, wipeLine;
 
         // 애니메이션
-        const float WipeTime = 0.35f, TypeSpeed = 480f, ShakeTime = 0.35f;
-        float wipeStart = -10f, shakeStart = -10f, flashStart = -10f, lastTick;
+        const float WipeTime = 0.35f, ScanTime = 0.14f, TypeSpeed = 480f;
+        static readonly int[] ShakeSteps = { 3, -3, 2, -2, 1, 0 };   // 30ms씩, 정수 픽셀
+        float wipeStart = -10f, wipeLen = WipeTime, shakeStart = -10f, flashStart = -10f, okStart = -10f;
+        bool booted;
+        int okChip = -1;
+        int lastShownInt = -1, tickedLine = -1;
+        float backHeld;
+        readonly System.Text.StringBuilder sb = new System.Text.StringBuilder();
         int stable;          // 이 줄까지는 다 보인 상태, 그 뒤는 타자 출력 중
         float shown;         // 타자 출력 중인 글자 수
 
@@ -82,16 +95,19 @@ namespace Houston.P2
             {
                 float w = Cmds[i].name.Length * 6 + 12;
                 chipBg[i] = AddImage(Texture2D.whiteTexture, x, 18, w, 13);
-                chipText[i] = AddText(Cmds[i].name, x, 18, w, 13, 11, Green, TextAnchor.MiddleCenter);
+                chipText[i] = AddText(Cmds[i].name, x, 18, w, 13, 12, Green, TextAnchor.MiddleCenter);
+                chipText[i].verticalOverflow = VerticalWrapMode.Overflow;      // 글자 12의 줄 높이(16)가 칩(13)보다 커서 잘렸음
+                chipText[i].horizontalOverflow = HorizontalWrapMode.Overflow;
                 x += w + 4;
             }
-            AddText("HELP", 270, 18, 44, 13, 11, Dim, TextAnchor.MiddleRight);
+            AddText("HELP", 270, 18, 44, 13, 12, Dim, TextAnchor.MiddleRight).verticalOverflow = VerticalWrapMode.Overflow;
 
-            outText = AddText("", 8, 36, 306, 182, 11, Green);
-            outText.lineSpacing = 0.95f;
+            outText = AddText("", 8, 36, 306, 182, 12, Green);
+            outText.lineSpacing = 0.85f;
             inFill = AddImage(Texture2D.whiteTexture, 3, 220, 314, 14);   // 틀에 그려진 프롬프트를 덮는다
             inFill.color = Panel;
-            inText = AddText("", 6, 220, 310, 14, 11, Green, TextAnchor.MiddleLeft);
+            inText = AddText("", 10, 220, 306, 14, 12, Green, TextAnchor.MiddleLeft);
+            inText.verticalOverflow = VerticalWrapMode.Overflow;
 
             wipe = AddImage(Texture2D.whiteTexture, 0, 0, frameSize.x, frameSize.y); wipe.color = Color.black;
             wipeLine = AddImage(Texture2D.whiteTexture, 0, 0, frameSize.x, 2); wipeLine.color = new Color(0.7f, 1f, 0.75f, 0.9f);
@@ -104,20 +120,27 @@ namespace Houston.P2
             Refresh();
         }
 
-        void OnEnable() { if (Keyboard.current != null) Keyboard.current.onTextInput += OnChar; }
-        void OnDisable() { if (Keyboard.current != null) Keyboard.current.onTextInput -= OnChar; }
-
         protected override void OnFocusChanged(bool focused)
         {
             focusTime = Time.unscaledTime;   // 화면에 들어올 때 누른 E가 입력되지 않게
-            if (focused) { wipeStart = Time.unscaledTime; P2Sfx.Play(P2Sfx.Kind.Enter, 0.35f); }
+            if (focused)
+            {
+                // 처음 볼 때만 화면 전체 암전, 다시 볼 때는 밝은 주사선만 빠르게 (좌표 다시 보러 올 때 답답하지 않게)
+                wipeStart = Time.unscaledTime; wipeLen = booted ? ScanTime : WipeTime; booted = true;
+            }
+            else
+            {
+                // 나가면 묻던 것은 취소 (리뷰: Y/N 확인이 남아 나중 입력을 먹거나, 귀환 뒤 Y로 엔딩 02가 났음)
+                if (confirmLost) { confirmLost = false; Print("CANCELLED."); FinishTyping(); }
+                awaiting = null;
+            }
             Refresh();
         }
 
         void OnChar(char c)
         {
             if (!Focused || Time.unscaledTime - focusTime < 0.2f) return;
-            if (c < ' ' || c > '~' || input.Length >= MaxInput) return;
+            if (input.Length >= MaxInput) { shakeStart = Time.unscaledTime; return; }
             if (c == ' ' && (input.Length == 0 || input.EndsWith(" "))) return;
             input += char.ToUpperInvariant(c);
             historyIndex = -1;
@@ -130,7 +153,16 @@ namespace Houston.P2
             var kb = Keyboard.current;
             if (Focused && kb != null)
             {
-                if (kb.backspaceKey.wasPressedThisFrame && input.Length > 0) { input = input.Substring(0, input.Length - 1); Refresh(); }
+                foreach (var ch in TypedKeys(kb)) OnChar(ch);
+                // 백스페이스: 누르고 있으면 0.4초 뒤부터 반복
+                if (kb.backspaceKey.isPressed)
+                {
+                    bool fire = kb.backspaceKey.wasPressedThisFrame;
+                    backHeld += Time.unscaledDeltaTime;
+                    if (backHeld > 0.4f) { backHeld -= 0.05f; fire = true; }
+                    if (fire && input.Length > 0) { input = input.Substring(0, input.Length - 1); P2Sfx.Play(P2Sfx.Kind.Key, 0.3f, 0.9f); Refresh(); }
+                }
+                else backHeld = 0f;
                 if (kb.tabKey.wasPressedThisFrame) Complete();
                 if (kb.upArrowKey.wasPressedThisFrame) Recall(+1);
                 if (kb.downArrowKey.wasPressedThisFrame) Recall(-1);
@@ -141,6 +173,9 @@ namespace Houston.P2
         }
 
         // ---------- 입력 돕기 ----------
+
+        static Color A(Color c) { c.a = 1f; return c; }
+        static int CmdIndex(string name) { for (int i = 0; i < Cmds.Length; i++) if (Cmds[i].name == name) return i; return -1; }
 
         static int MatchCmd(string head)
         {
@@ -181,8 +216,10 @@ namespace Houston.P2
         void Recall(int dir)
         {
             if (history.Count == 0) return;
+            if (historyIndex < 0 && dir < 0) return;   // 아래로 더 가면 치던 것을 지우지 않는다
+            if (historyIndex < 0) draft = input;
             historyIndex = Mathf.Clamp(historyIndex + dir, -1, history.Count - 1);
-            input = historyIndex < 0 ? "" : history[history.Count - 1 - historyIndex];
+            input = historyIndex < 0 ? draft : history[history.Count - 1 - historyIndex];
             P2Sfx.Play(P2Sfx.Kind.Key, 0.4f);
             Refresh();
         }
@@ -197,9 +234,11 @@ namespace Houston.P2
             return best;
         }
 
+        static int[,] dist = new int[MaxInput + 2, 8];
         static int Distance(string a, string b)
         {
-            var d = new int[a.Length + 1, b.Length + 1];
+            if (a.Length + 1 > dist.GetLength(0) || b.Length + 1 > dist.GetLength(1)) dist = new int[a.Length + 2, b.Length + 2];
+            var d = dist;
             for (int i = 0; i <= a.Length; i++) d[i, 0] = i;
             for (int j = 0; j <= b.Length; j++) d[0, j] = j;
             for (int i = 1; i <= a.Length; i++)
@@ -221,13 +260,26 @@ namespace Houston.P2
                 FinishTyping();
                 Print("<color=" + EchoHex + ">> " + cmd + "</color>");
                 FinishTyping();          // 친 명령 줄은 바로 보이고, 결과만 타자 출력
+                int before = ProgressMask();
                 Execute(cmd);
-                P2Sfx.Play(lastError ? P2Sfx.Kind.Error : P2Sfx.Kind.Enter, 0.6f);
-                if (lastError) shakeStart = flashStart = Time.unscaledTime;
+                int gained = ProgressMask() & ~before & ~64;   // PILOT LOST는 성공 신호가 아님
+                if (lastError) { P2Sfx.Play(P2Sfx.Kind.Error, 0.6f); shakeStart = flashStart = Time.unscaledTime; }
+                else if (gained != 0)
+                {
+                    // 진행이 처음 넘어간 순간만: 입력줄 주황 번쩍 + 그 명령 칩 주황 + 낮은 두 음 (문구는 안 늘림)
+                    okStart = Time.unscaledTime;
+                    okChip = (gained & 0x30) != 0 ? 1 : (gained & 0x08) != 0 ? 3 : (gained & 0x40) != 0 ? 4 : (gained & 0x07) != 0 ? 2 : 0;
+                    P2Sfx.Play(P2Sfx.Kind.Confirm, 0.7f);
+                }
+                else P2Sfx.Play(P2Sfx.Kind.Enter, 0.6f);
                 lastError = false;
             }
             Refresh();
         }
+
+        int modelOk;   // 기체 모델 확인 횟수 (진행 신호용)
+        static int ProgressMask(int surveys, bool fuel, bool ret, bool lost) => (surveys & 7) | (ret ? 8 : 0) | (fuel ? 16 : 0) | (lost ? 64 : 0);
+        int ProgressMask() => ProgressMask(P2Progress.Surveys, P2Progress.FuelFaultSeen, P2Progress.ReturnAuthorized, P2Progress.PilotLost) | (modelOk > 0 ? 32 : 0);
 
         void Execute(string cmd)
         {
@@ -246,14 +298,15 @@ namespace Houston.P2
                     Print("PILOT LOST         PILOT SIGNAL LOST");
                     Print("CODES ALONE WORK TOO.  TAB = COMPLETE");
                     return;
-                case "CLEAR": lines.Clear(); stable = 0; return;
+                case "CLEAR": lines.Clear(); plainLen.Clear(); stable = 0; return;
                 case "SEARCH": awaiting = null; Search(rest); return;
                 case "ERROR": awaiting = null; Error(rest); return;
                 case "SURVEY": awaiting = null; Survey(rest); return;
                 case "RETURN": awaiting = null; Return(rest); return;
                 case "PILOT": awaiting = null; Pilot(rest); return;
             }
-            if (awaiting != null && (data == null || P2ScreenData.Find(data.errors, cmd) == null)) { FollowUp(cmd); return; }
+            // 기체 모델을 기다리는 중이어도 다른 코드는 그대로 받는다 (리뷰: 모델 안 넣고 넘어가면 이후 코드가 전부 "MODEL NOT RECOGNIZED")
+            if (awaiting != null && (string.IsNullOrWhiteSpace(awaiting.followUpKey) || P2ScreenData.Normalize(cmd) == P2ScreenData.Normalize(awaiting.followUpKey))) { FollowUp(cmd); return; }
             // 노션: "터미널에 HX-12 WREN 입력하면 좌표 출력" → 명령어 없이도 받는다
             if (data && P2ScreenData.Find(data.vessels, cmd) != null) { Search(cmd); return; }
             if (data && P2ScreenData.Find(data.errors, cmd) != null) { Error(cmd); return; }
@@ -262,11 +315,13 @@ namespace Houston.P2
             if (data && P2ScreenData.Find(data.planets, cmd) != null) { Search(cmd); return; }
             if (data && !string.IsNullOrWhiteSpace(data.returnCode) && P2ScreenData.Normalize(cmd) == P2ScreenData.Normalize(data.returnCode)) { Return(cmd); return; }
             if (cmd.StartsWith("HX") || cmd.StartsWith("KE")) { Search(cmd); return; }
+            if (awaiting != null) { FollowUp(cmd); return; }
             Fail("UNKNOWN: " + cmd);
             Print("TRY  SEARCH / ERROR / SURVEY / RETURN");
         }
 
-        void Fail(string msg) { Print("<color=" + RedHex + ">" + msg + "</color>"); lastError = true; }
+        // 오류 줄은 타자 없이 바로 빨갛게
+        void Fail(string msg) { FinishTyping(); Print("<color=" + RedHex + ">" + msg + "</color>"); FinishTyping(); lastError = true; }
 
         void Search(string q)
         {
@@ -309,6 +364,7 @@ namespace Houston.P2
             { Fail("MODEL NOT RECOGNIZED: " + v); return; }
             Print(awaiting.followUpResponse);
             awaiting = null;
+            modelOk++;
         }
 
         void Survey(string q)
@@ -363,6 +419,7 @@ namespace Houston.P2
         void ConfirmLost(string a)
         {
             confirmLost = false;
+            if ((a == "Y" || a == "YES") && P2Progress.ReturnSignalSent) { Fail("PILOT LINK ACTIVE - AUTO RETURN"); return; }
             if (a == "Y" || a == "YES")
             {
                 Print("PILOT LINK TERMINATED.");
@@ -376,64 +433,104 @@ namespace Houston.P2
 
         void Print(string text)
         {
-            foreach (var l in (text ?? "").Replace("\r", "").Split('\n')) lines.Add(Highlight(l));
-            while (lines.Count > MaxLines) { lines.RemoveAt(0); stable = Mathf.Max(0, stable - 1); }
+            foreach (var raw in (text ?? "").Replace("\r", "").Split('\n'))
+            {
+                // 한 줄 폭을 넘으면 직접 나눈다 (자동 줄바꿈이 줄 수를 늘려 최신 줄이 잘리지 않게)
+                string l = raw;
+                bool tagged = l.StartsWith("<color");
+                while (!tagged && l.Length > LineChars) { Add(l.Substring(0, LineChars)); l = l.Substring(LineChars); }
+                Add(l);
+            }
+            while (lines.Count > MaxLines) { lines.RemoveAt(0); plainLen.RemoveAt(0); stable = Mathf.Max(0, stable - 1); }
+            lastShownInt = -1;
+        }
+
+        void Add(string l)
+        {
+            var h = Highlight(l);
+            lines.Add(h);
+            plainLen.Add(Plain(h).Length);
         }
 
         // 무전으로 불러 줄 값(좌표·코드·각도)과 "> 할 일" 줄은 주황으로
         static readonly System.Text.RegularExpressions.Regex Key = new System.Text.RegularExpressions.Regex(
-            @"(?<![A-Z0-9-])([A-H]-\d{1,2}|[A-Z]{2}-\d{3,4}[A-Z]?|[A-Z]{1,2}\d{4,5}[A-Z0-9]?|\d{2,3}°)(?![A-Z0-9])");
+            @"(?<![A-Z0-9-])([A-H]-[1-9]\d?|[A-Z]{2}-\d{3,4}[A-Z]?|[A-Z]{1,2}\d{4,5}[A-Z0-9]?|\d{2,3}°)(?![A-Z0-9])");
         static string Highlight(string l)
         {
             if (l.Contains("<color")) return l;
             if (l.StartsWith("> ")) return "<color=" + AmberHex + ">" + l + "</color>";   // 데이터의 "> 할 일" 줄
+            if (l.Contains("LAST RECORD")) return l;   // 마지막 기록 위치는 불러 줄 값이 아님 (주황 = 무전으로 불러 줄 값)
             return Key.Replace(l, m => m.Value == "B-07" ? m.Value : "<color=" + AmberHex + ">" + m.Value + "</color>");
         }
 
-        void FinishTyping() { stable = lines.Count; shown = 0f; }
+        void FinishTyping() { stable = lines.Count; shown = 0f; lastShownInt = -1; }
 
         void Animate()
         {
             float now = Time.unscaledTime;
-            float w = (now - wipeStart) / WipeTime;
+            float w = (now - wipeStart) / wipeLen;
             bool wiping = w >= 0f && w < 1f;
-            wipe.enabled = wipeLine.enabled = wiping;
+            bool fullWipe = wipeLen >= WipeTime;
+            wipe.enabled = wiping && fullWipe;
+            wipeLine.enabled = wiping;
             if (wiping)
             {
-                float y = Mathf.SmoothStep(0f, frameSize.y, w);
-                Place(wipe.rectTransform, 0, y, frameSize.x, frameSize.y - y);
+                float y = Mathf.Floor(w * frameSize.y / 2f) * 2f;   // 2px 단위로 끊어 내려감
+                if (fullWipe) Place(wipe.rectTransform, 0, y, frameSize.x, frameSize.y - y);
                 Place(wipeLine.rectTransform, 0, y - 1, frameSize.x, 2);
             }
-            bool typing = false;
-            if (stable < lines.Count && !wiping)
+
+            bool changed = false;
+            if (stable < lines.Count && !(wiping && fullWipe))
             {
                 shown += TypeSpeed * Time.unscaledDeltaTime;
-                if (now - lastTick > 0.045f) { lastTick = now; P2Sfx.Play(P2Sfx.Kind.Key, 0.15f); }
+                int cur = CurrentTypingLine();
+                if (cur != tickedLine) { tickedLine = cur; P2Sfx.Play(P2Sfx.Kind.Key, 0.3f); }   // 줄이 시작될 때마다 한 번
                 if (shown >= PlainLength(stable)) FinishTyping();
-                typing = true;
+                int si = Mathf.FloorToInt(shown);
+                if (si != lastShownInt) { lastShownInt = si; changed = true; }
             }
-            float sh = (now - shakeStart) / ShakeTime;
-            float dx = sh >= 0f && sh < 1f ? Mathf.Sin(sh * 40f) * 4f * (1f - sh) : 0f;
-            Place(inText.rectTransform, 6 + dx, 220, 310, 14);
-            float fl = (now - flashStart) / 0.3f;
-            inFill.color = fl >= 0f && fl < 1f ? Color.Lerp(new Color(0.4f, 0.07f, 0.05f), Panel, fl) : Panel;
-            if (typing || wiping || dx != 0f || (fl >= 0f && fl < 1.2f)) Refresh();
+            else tickedLine = -1;
+
+            // 틀림: 정수 픽셀 계단 흔들림 + 빨강이 3단계로 꺼짐
+            int step = Mathf.FloorToInt((now - shakeStart) / 0.03f);
+            float dx = step >= 0 && step < ShakeSteps.Length ? ShakeSteps[step] : 0f;
+            Place(inText.rectTransform, 10 + dx, 220, 306, 14);   // 6이면 베젤 모서리에 ">"가 가려졌음
+            float fl = now - flashStart, ok = now - okStart;
+            Color fill = Panel;
+            if (fl >= 0f && fl < 0.24f) fill = Color.Lerp(new Color(0.4f, 0.07f, 0.05f), Panel, Mathf.Floor(fl / 0.08f) / 3f);
+            else if (ok >= 0f && ok < 0.4f) fill = Color.Lerp(new Color(0.25f, 0.16f, 0.04f), Panel, Mathf.Floor(ok / 0.1f) / 4f);
+            inFill.color = fill;
+            if (ok >= 0f && ok < 0.7f) changed = true;               // 칩 주황 유지
+            else if (okChip >= 0) { okChip = -1; changed = true; }
+            if (changed) Refresh();
         }
 
-        static string Plain(string s) => System.Text.RegularExpressions.Regex.Replace(s, "<.*?>", "");
-        int PlainLength(int from) { int n = 0; for (int i = from; i < lines.Count; i++) n += Plain(lines[i]).Length + 1; return n; }
+        static readonly System.Text.RegularExpressions.Regex Tag = new System.Text.RegularExpressions.Regex("</?color[^>]*>");
+        static string Plain(string s) => Tag.Replace(s, "");
+        int PlainLength(int from) { int n = 0; for (int i = from; i < lines.Count; i++) n += plainLen[i] + 1; return n; }
+        int CurrentTypingLine()
+        {
+            int left = Mathf.FloorToInt(shown);
+            for (int i = stable; i < lines.Count; i++) { if (left <= plainLen[i]) return i; left -= plainLen[i] + 1; }
+            return lines.Count;
+        }
 
-        // 타자 출력 중인 줄은 보인 글자까지만 (그 줄만 색 태그를 지우고 자른다)
+        // 타자 출력 중인 줄은 보인 글자까지만 (줄 전체 색은 유지)
         string Body()
         {
-            var sb = new System.Text.StringBuilder();
+            sb.Length = 0;
             for (int i = 0; i < stable && i < lines.Count; i++) sb.Append(lines[i]).Append('\n');
             int left = Mathf.FloorToInt(shown);
             for (int i = stable; i < lines.Count && left > 0; i++)
             {
-                string p = Plain(lines[i]);
-                if (left > p.Length) { sb.Append(lines[i]).Append('\n'); left -= p.Length + 1; }
-                else { sb.Append(p.Substring(0, left)).Append('_'); left = 0; }
+                if (left > plainLen[i]) { sb.Append(lines[i]).Append('\n'); left -= plainLen[i] + 1; continue; }
+                string l = lines[i], p = Plain(l);
+                bool whole = l.StartsWith("<color") && l.EndsWith("</color>") && l.IndexOf("<color", 1) < 0;
+                if (whole) sb.Append(l, 0, l.IndexOf('>') + 1).Append(p, 0, left).Append("</color>");
+                else sb.Append(p, 0, left);
+                sb.Append('_');
+                left = 0;
             }
             return sb.ToString();
         }
@@ -444,18 +541,21 @@ namespace Houston.P2
             outText.text = Body();
             bool cursor = Focused && blinkPhase == 0;
             string ghost = Focused ? Ghost() : "";
-            inText.text = "> " + input + (cursor ? "_" : "") +
+            // 커서가 꺼질 때도 자리를 차지해 흐린 글자가 흔들리지 않게
+            inText.text = "> " + input + (Focused ? (cursor ? "_" : "<color=#00000000>_</color>") : "") +
                           (ghost.Length > 0 ? "<color=" + GhostHex + ">" + ghost + "</color>" : "");
 
             // 치는 중인 명령 칩에 불
             int sp = input.IndexOf(' ');
             string head = sp < 0 ? input : input.Substring(0, sp);
-            int on = confirmLost ? 4 : awaiting != null ? 1 : sp < 0 ? MatchCmd(head) : Array.FindIndex(Cmds, c => c.name == FixHead(head));
+            int on = !Focused ? -1 : confirmLost ? 4 : awaiting != null ? 1 : sp < 0 ? MatchCmd(head) : CmdIndex(FixHead(head));
             for (int i = 0; i < chipBg.Length; i++)
             {
-                bool lit = i == on;
-                chipBg[i].color = lit ? (i == 4 ? Red : Green) : Panel;
-                chipText[i].color = lit ? Dark : (i == 4 ? Red * 0.8f : Dim * 1.4f);
+                bool okLit = i == okChip, lit = i == on;
+                // 켜진 칩: 꽉 찬 밝은 초록은 화면 발광에서 하얗게 날아감 → 어둡게 채우고 글자만 밝게
+                // 게임 화면에선 발광+블룸이 겹쳐 밝은 칩이 하얗게 날아감 → 채움은 아주 어둡게, 글자만 색
+                chipBg[i].color = okLit ? A(Amber * 0.3f) : lit ? (i == 4 ? A(Red * 0.25f) : A(Green * 0.22f)) : Panel;
+                chipText[i].color = okLit ? Amber : lit ? (i == 4 ? Red : Green) : (i == 4 ? A(Red * 0.55f) : Dim);
             }
         }
     }

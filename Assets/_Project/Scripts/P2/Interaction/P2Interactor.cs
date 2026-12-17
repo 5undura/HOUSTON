@@ -121,6 +121,7 @@ namespace Houston.P2
         {
             if (Current == null || exiting) return;
             exiting = true;
+            P2Sfx.Play(P2Sfx.Kind.Focus, 0.35f, 0.85f);   // 나갈 때도 낮게 한 번 (2026-12-18 리뷰)
             Current.SetFocused(false);
         }
 

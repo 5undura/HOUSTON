@@ -36,6 +36,7 @@ Material:
     m_Ints: []
     m_Floats:
     - _PSXNoAffine: 1
+    - _Smoothness: 0
     m_Colors:
     - _BaseColor: {r: 0.6862745, g: 0.7058824, b: 0.7058824, a: 1}
     - _Color: {r: 0.68627447, g: 0.7058824, b: 0.7058824, a: 1}

@@ -39,7 +39,7 @@ namespace Houston.P2
                 {
                     var go = new GameObject("P2_ReadFocusVolume");
                     vol = go.AddComponent<UnityEngine.Rendering.Volume>();
-                    vol.isGlobal = true; vol.priority = 1000f; vol.weight = 0f;
+                    vol.isGlobal = true; vol.priority = 1000f; vol.weight = 0f; weight = 0f;
                     profile = ScriptableObject.CreateInstance<UnityEngine.Rendering.VolumeProfile>();
                     var psx = profile.Add<PSXVolume>(true);
                     psx.on.overrideState = false; psx.pixelate.overrideState = false;   // 켜고 끄는 건 원래 볼륨 그대로

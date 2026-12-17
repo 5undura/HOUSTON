@@ -91,6 +91,9 @@ namespace Houston.P2
         public static void Notify() => Changed?.Invoke();
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() { Surveys = 0; FuelFaultSeen = ReturnAuthorized = ReturnSignalSent = PilotLost = false; Changed = null; }
+        static void ResetStatics() { Reset(); Changed = null; }
+
+        /// <summary>R 재시작 때 진행을 처음으로 (2026-12-18 리뷰: 재시작해도 PILOT LOST·귀환 신호가 남아 바로 엔딩이 떴음)</summary>
+        public static void Reset() { Surveys = 0; FuelFaultSeen = ReturnAuthorized = ReturnSignalSent = PilotLost = false; P2Uplink.OpenUntil = -1f; }
     }
 }

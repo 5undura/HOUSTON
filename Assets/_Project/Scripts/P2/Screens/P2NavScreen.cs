@@ -21,7 +21,7 @@ namespace Houston.P2
         [Tooltip("UI_P2_Screen_AsteroidChart_01 — 확정안 SEQ03: C-2 입력 뒤 소행성대 지도(18칸)로 조종사 안내")] public Texture asteroidFrame;
 
         public Mode Current { get; private set; } = Mode.Input;
-        RawImage bg;
+        RawImage bg, hintCover;
         Text inputText, message, routeText, alertText, hint;
         string input = "", pilot = "";
         bool revised, awaitingPos;   // awaitingPos: 경로 새로고침에 P1 현재 좌표가 필요 (퍼즐: P1에게 물어봐야 함)
@@ -45,18 +45,18 @@ namespace Houston.P2
             message = AddText("", 8, 200, 432, 12, 7, Amber);
             routeText = AddText("", 270, 132, 166, 90, 7, Green);
             alertText = AddText("", 140, 126, 292, 24, 7, White);
+            // 틀 그림 아래쪽에 이미 글자가 있어 겹쳐 뭉개졌음 (2026-12-18 QA) → 안내가 있을 때만 바탕색 띠로 덮는다
+            hintCover = AddImage(Texture2D.whiteTexture, 4, 213, 440, 17);
             hint = AddText("", 8, 218, 432, 12, 7, Dim);
             SetMode(Mode.Input);
         }
 
         void OnEnable()
         {
-            if (Keyboard.current != null) Keyboard.current.onTextInput += OnChar;
             P2Progress.Changed += OnProgress;
         }
         void OnDisable()
         {
-            if (Keyboard.current != null) Keyboard.current.onTextInput -= OnChar;
             P2Progress.Changed -= OnProgress;
         }
 
@@ -91,6 +91,7 @@ namespace Houston.P2
             var kb = Keyboard.current;
             if (Focused && kb != null)
             {
+                foreach (var ch in TypedKeys(kb)) OnChar(ch);
                 bool enter = kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame;
                 if (Current == Mode.Input)
                 {
@@ -232,6 +233,8 @@ namespace Houston.P2
                     hint.text = awaitingPos ? "TYPE POSITION + ENTER" : "PRESS ENTER TO REFRESH ROUTE";
                     break;
             }
+            hintCover.enabled = hint.text.Length > 0;
+            hintCover.color = Current == Mode.Alert ? new Color(0.012f, 0.075f, 0.03f) : new Color(0.02f, 0.13f, 0.05f);
         }
     }
 }

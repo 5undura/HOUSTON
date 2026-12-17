@@ -1,4 +1,5 @@
 ﻿using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 using UnityEngine.Rendering.Universal;
 
@@ -31,10 +32,15 @@ namespace Houston.P2
         protected RectTransform Root;
         protected Font UIFont;
         RenderTexture rt;
+        Material mat;
+        float flickerSeed;
 
         public override string Prompt => "화면 사용";
         // 2026-12-17: 모니터 글자도 PSX 240줄에서 뭉개짐 → 종이처럼 보는 동안만 해상도 올림
         protected override bool SharpenWhenFocused => true;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetCount() { s_count = 0; }
 
         protected virtual void Awake()
         {
@@ -78,7 +84,7 @@ namespace Houston.P2
 
             if (target)
             {
-                var m = target.material;              // 실행 중에만 쓰는 복사본
+                var m = mat = target.material;        // 실행 중에만 쓰는 복사본
                 m.SetTexture("_BaseMap", rt);
                 if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", rt);
                 if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", Color.white);
@@ -89,6 +95,29 @@ namespace Houston.P2
         }
 
         protected abstract void BuildContent();
+
+        // 2026-12-18 리뷰: P1 화면은 살아 있게 깜빡이는데 P2 CRT는 정지 → 같은 식(Perlin 0.94~1.0, 7Hz)
+        protected virtual void LateUpdate()
+        {
+            if (!mat) return;
+            if (flickerSeed == 0f) flickerSeed = Random.value * 100f;
+            float k = 0.94f + 0.06f * Mathf.PerlinNoise(Time.unscaledTime * 7f, flickerSeed);
+            mat.SetColor("_EmissionColor", Color.white * (0.85f * k));
+        }
+
+        // 2026-12-18 리뷰: 한/영이 한글이면 글자가 조용히 안 들어갔음 → 문자 대신 물리 키 위치로 읽는다 (A-Z, 0-9, -, 스페이스)
+        static readonly System.Text.StringBuilder typed = new System.Text.StringBuilder();
+        protected static string TypedKeys(Keyboard kb)
+        {
+            typed.Length = 0;
+            if (kb == null) return "";
+            for (var k = Key.A; k <= Key.Z; k++) if (kb[k].wasPressedThisFrame) typed.Append((char)('A' + (k - Key.A)));
+            for (var k = Key.Digit1; k <= Key.Digit0; k++) if (kb[k].wasPressedThisFrame) typed.Append(k == Key.Digit0 ? '0' : (char)('1' + (k - Key.Digit1)));
+            for (var k = Key.Numpad0; k <= Key.Numpad9; k++) if (kb[k].wasPressedThisFrame) typed.Append((char)('0' + (k - Key.Numpad0)));
+            if (kb.minusKey.wasPressedThisFrame || kb.numpadMinusKey.wasPressedThisFrame) typed.Append('-');
+            if (kb.spaceKey.wasPressedThisFrame) typed.Append(' ');
+            return typed.Length == 0 ? "" : typed.ToString();
+        }
 
         /// <summary>카메라가 설 자리: 화면 가운데에서 앞(+Z)으로 focusDistance</summary>
         public override void GetFocusPose(out Vector3 position, out Quaternion rotation)
@@ -142,7 +171,8 @@ namespace Houston.P2
 
         protected virtual void OnDestroy()
         {
-            if (rt) rt.Release();
+            if (rt) { rt.Release(); Destroy(rt); }
+            if (mat) Destroy(mat);
         }
     }
 }
