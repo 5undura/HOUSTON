@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 namespace Houston.P2
 {
@@ -26,7 +26,7 @@ namespace Houston.P2
         // → 종이를 크게 보는 동안만 PSX 해상도를 올리고 디더를 줄인다 (나가면 원래대로)
         protected override void OnFocusChanged(bool focused) => ReadFocus.Set(focused);
 
-        static class ReadFocus
+        internal static class ReadFocus
         {
             static UnityEngine.Rendering.Volume vol;
             static UnityEngine.Rendering.VolumeProfile profile;

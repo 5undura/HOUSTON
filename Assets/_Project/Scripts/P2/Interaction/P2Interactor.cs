@@ -165,7 +165,7 @@ namespace Houston.P2
             else
             {
                 hud.SetCrosshair(false); hud.SetPrompt(null, null);
-                hud.SetHint(exiting ? "" : Current.WantsKeyboard ? "ENTER 입력|ESC 나가기" : "ESC 나가기");
+                hud.SetHint(exiting ? "" : Current.FocusHint ?? (Current.WantsKeyboard ? "ENTER 입력|ESC 나가기" : "ESC 나가기"));
             }
         }
 

@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 namespace Houston.P2
 {
@@ -11,12 +11,17 @@ namespace Houston.P2
         public virtual string Prompt => "보기";
         /// <summary>포커스 중 키보드 입력을 받는지 (화면 하단 안내 문구용)</summary>
         public virtual bool WantsKeyboard => false;
+        /// <summary>포커스 중 오른쪽 아래 키 안내 ("KEY 말|KEY 말"). 비우면 기본값</summary>
+        public virtual string FocusHint => null;
         public virtual float FocusFov => 55f;
+        /// <summary>보는 동안 PSX 해상도를 올려 글자가 읽히게 (컴퓨터 화면)</summary>
+        protected virtual bool SharpenWhenFocused => false;
         public bool Focused { get; private set; }
 
         public void SetFocused(bool focused)
         {
             Focused = focused;
+            if (SharpenWhenFocused) P2ReadableView.ReadFocus.Set(focused);
             OnFocusChanged(focused);
         }
 

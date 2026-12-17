@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.Rendering.Universal;
 
@@ -33,6 +33,8 @@ namespace Houston.P2
         RenderTexture rt;
 
         public override string Prompt => "화면 사용";
+        // 2026-12-17: 모니터 글자도 PSX 240줄에서 뭉개짐 → 종이처럼 보는 동안만 해상도 올림
+        protected override bool SharpenWhenFocused => true;
 
         protected virtual void Awake()
         {
