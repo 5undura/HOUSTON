@@ -9,13 +9,30 @@ namespace Houston.P2
     /// - P2Usable: 바로 Use()
     /// P2 코드 담당의 상호작용 시스템이 올라오면 이 컴포넌트를 그쪽으로 바꾸고, 대상 컴포넌트(P2Focusable/P2Usable)는 그대로 쓴다.
     /// 팀원 상호작용 시스템(P2InteractionManager / P2Interactable)과 같은 씬에 있으면 그쪽이 우선:
-    /// P2Interactable·P2MedPodController가 붙은 물건은 고르지 않고, 그쪽이 집중 모드인 동안엔 아무것도 하지 않는다.
+    /// P2Interactable·P2MedPodController의 실제 조작은 기존 시스템이 처리한다.
+    /// 안내 UI와 단서 읽기 PSX 효과만 이곳에서 공통으로 연결한다.
     /// </summary>
     [DefaultExecutionOrder(1000)]   // 감염 카메라 효과(P2CameraEffects)가 카메라를 흔든 뒤에 덮어쓴다
     public sealed class P2Interactor : MonoBehaviour, IP2CollapseInterruptible
     {
         public Camera playerCamera;
         public P2FirstPersonController controller;
+
+        // MedPod: control and input remain in P2MedPodController.
+        // This component owns only the teammate HUD and entrance SFX.
+        [Header("MedPod Interaction Feedback")]
+        public P2MedPodController medPod;
+        [Min(0f)] public float medPodPromptDistance = 3.04f;
+        public LayerMask medPodPromptLayers = ~0;
+        public string medPodPrompt = "인큐베이터 사용";
+        [Range(0f, 1f)] public float medPodSfxVolume = 0.7f;
+        public bool suppressLegacyMedPodPrompt = true;
+
+        P2MedPodController feedbackPod;
+        bool feedbackPodOriginalDebugHint;
+        bool feedbackPodWasBusy;
+
+        bool MedPodBusy => medPod && medPod.isActiveAndEnabled && medPod.IsBusy;
         [Tooltip("고를 수 있는 거리 (m)")] public float reach = 2.8f;
         [Tooltip("카메라 이동 시간 (초)")] public float blendTime = 0.45f;
 
@@ -27,14 +44,38 @@ namespace Houston.P2
         Vector3 savedLocalPos; Quaternion savedLocalRot;
 
         public bool IsFocused => Current != null;
-        P2InteractionManager teamManager; bool teamSearched;
-        /// <summary>팀원 상호작용 시스템이 화면·물건을 보고 있는 중</summary>
+        [Header("Original P2 Interaction / Shared HUD")]
+        [Tooltip("Existing P2InteractionManager on P2_Player. Automatically found if empty.")]
+        public P2InteractionManager legacyManager;
+        public bool suppressLegacyInteractionPrompt = true;
+
+        [Header("Clue Reading / PSX")]
+        [Tooltip("Use the teammate's ReadFocus PSX override during the original manager's clue-reading sessions.")]
+        public bool sharpenLegacyClues = true;
+        [Tooltip("Other readable original interactables whose display name is not recognized automatically.")]
+        public P2Interactable[] extraLegacyReadTargets = new P2Interactable[0];
+        [Tooltip("Targets that should always keep the original PSX look.")]
+        public P2Interactable[] excludedLegacyReadTargets = new P2Interactable[0];
+
+        P2InteractionManager hintManager;
+        bool originalManagerDebugHint;
+        bool legacyReadFocusActive;
+
+        P2InteractionManager GetLegacyManager()
+        {
+            if (!legacyManager) legacyManager = GetComponent<P2InteractionManager>();
+            // The manager is normally on the same player. Do not search repeatedly
+            // if the scene does not use the original interaction system.
+            return legacyManager;
+        }
+
+        /// <summary>Original manager is entering, inspecting or returning from an interaction.</summary>
         public bool TeamSystemBusy
         {
             get
             {
-                if (!teamSearched) { teamManager = FindAnyObjectByType<P2InteractionManager>(); teamSearched = true; }
-                return teamManager && teamManager.isActiveAndEnabled && teamManager.IsInFocusMode;
+                var manager = GetLegacyManager();
+                return manager && manager.isActiveAndEnabled && manager.IsInFocusMode;
             }
         }
         public bool IsWorking => Current is P2ScreenSurface && !exiting;
@@ -45,14 +86,248 @@ namespace Houston.P2
             controller = GetComponent<P2FirstPersonController>();
         }
 
+        void OnEnable()
+        {
+            if (!controller) controller = GetComponent<P2FirstPersonController>();
+            if (!playerCamera) playerCamera = GetComponentInChildren<Camera>(true);
+            if (!medPod) medPod = FindAnyObjectByType<P2MedPodController>();
+            GetLegacyManager();
+            BindMedPodFeedback();
+        }
+
+        void OnDisable()
+        {
+            ReleaseMedPodFeedback();
+            ReleaseLegacyFeedback();
+        }
+
+        void BindMedPodFeedback()
+        {
+            if (feedbackPod == medPod) return;
+            ReleaseMedPodFeedback();
+
+            feedbackPod = medPod;
+            if (!feedbackPod) return;
+
+            feedbackPodOriginalDebugHint = feedbackPod.showDebugHint;
+            // Avoid an extra sound if this component is enabled mid-treatment.
+            feedbackPodWasBusy = MedPodBusy;
+        }
+
+        void ReleaseMedPodFeedback()
+        {
+            if (feedbackPod)
+                feedbackPod.showDebugHint = feedbackPodOriginalDebugHint;
+
+            feedbackPod = null;
+            feedbackPodWasBusy = false;
+        }
+
+        void UpdateMedPodFeedback()
+        {
+            BindMedPodFeedback();
+            if (!feedbackPod) return;
+
+            bool busy = MedPodBusy;
+            // Play only on successful session start (not every frame or E press).
+            // MedPod executes before this interactor in the original project.
+            if (busy && !feedbackPodWasBusy &&
+                feedbackPod.CurrentPhase == P2MedPodController.Phase.Opening &&
+                !Locked && !TeamCollapsed)
+            {
+                P2Sfx.Play(P2Sfx.Kind.Focus, medPodSfxVolume);
+            }
+            feedbackPodWasBusy = busy;
+
+            // Suppress only the old idle "[E / LMB]" label.
+            // During a session restore the original debug/phase HUD preference.
+            // When the P2Hud is not present, keep the original hint as a fallback.
+            var hud = P2Hud.Instance;
+            bool suppressIdleHint = suppressLegacyMedPodPrompt &&
+                                    hud && hud.isActiveAndEnabled &&
+                                    feedbackPod.isActiveAndEnabled && !busy;
+            feedbackPod.showDebugHint = feedbackPodOriginalDebugHint && !suppressIdleHint;
+        }
+
+        bool CanShowMedPodPrompt()
+        {
+            if (!medPod || !medPod.isActiveAndEnabled || !medPod.CanInteract ||
+                !medPod.ScreenCollider || !playerCamera || !controller ||
+                controller.IsInteracting || Locked || TeamCollapsed ||
+                Cursor.lockState != CursorLockMode.Locked)
+                return false;
+
+            // Match P2MedPodController's original first-hit raycast rule.
+            return Physics.Raycast(playerCamera.transform.position,
+                                   playerCamera.transform.forward,
+                                   out RaycastHit hit,
+                                   medPodPromptDistance, medPodPromptLayers,
+                                   QueryTriggerInteraction.Ignore) &&
+                   hit.collider == medPod.ScreenCollider;
+        }
+
+        // Actual original manager targeting logic (confirmed in the user's v9
+        // P2InteractionManager). Do not consume E here: the original manager owns it.
+        bool TryGetLegacyPrompt(out string key, out string label)
+        {
+            key = "E";
+            label = null;
+            var manager = GetLegacyManager();
+
+            if (!manager || !manager.isActiveAndEnabled ||
+                manager.IsInFocusMode || !playerCamera || !controller ||
+                controller.IsInteracting || Locked || TeamCollapsed ||
+                Cursor.lockState != CursorLockMode.Locked)
+                return false;
+
+            if (!Physics.Raycast(playerCamera.transform.position,
+                                 playerCamera.transform.forward,
+                                 out RaycastHit hit, manager.maxRaycastDistance,
+                                 manager.interactiveLayers,
+                                 QueryTriggerInteraction.Ignore))
+                return false;
+
+            var target = hit.collider.GetComponentInParent<P2Interactable>();
+            if (!target) return false;
+
+            // Claim the HUD target even if unavailable: don't display an unrelated
+            // object's prompt behind this original interaction collider.
+            if (!target.isActiveAndEnabled || !target.focusViewPoint ||
+                hit.distance > target.interactionDistance ||
+                (!manager.allowEKey && !manager.allowMouseClick))
+                return true;
+
+            label = LegacyLabel(target);
+            if (!target.IsAvailable(manager.Progress))
+            {
+                key = "잠김";  // A locked clue must not advertise available E use.
+                return true;
+            }
+
+            key = manager.allowEKey ? "E" : "LMB";
+            return true;
+        }
+
+        static string LegacyLabel(P2Interactable target)
+        {
+            string name = (target.displayName ?? "").Trim();
+            switch (name.ToLowerInvariant())
+            {
+                case "flight blueprints": return "도면 읽기";
+                case "whiteboard clues": return "화이트보드 확인";
+                case "flight archive terminal": return "기록 확인";
+                case "sit at command chair": return "착석";
+            }
+            return string.IsNullOrWhiteSpace(name) ? "상호작용" : name;
+        }
+
+        static bool ContainsTarget(P2Interactable[] list, P2Interactable target)
+        {
+            if (list == null) return false;
+            foreach (var item in list)
+                if (item && item == target) return true;
+            return false;
+        }
+
+        static readonly string[] readingNames =
+        {
+            "blueprint", "whiteboard", "clue", "archive", "terminal", "document",
+            "record", "manual", "monitor", "screen", "note", "read", "shelf", "paper",
+            "도면", "화이트보드", "단서", "기록", "터미널", "문서", "매뉴얼",
+            "모니터", "화면", "선반", "메모", "자료", "종이", "열람"
+        };
+
+        bool IsLegacyReadTarget(P2Interactable target)
+        {
+            if (!target || !target.isActiveAndEnabled ||
+                ContainsTarget(excludedLegacyReadTargets, target)) return false;
+
+            // Never apply the clue effect to a treatment pod.
+            if (target.GetComponentInParent<P2MedPodController>() ||
+                target.GetComponent<P2IncubatorTreatment>()) return false;
+
+            if (ContainsTarget(extraLegacyReadTargets, target)) return true;
+
+            // Actual uploaded scene: 3x Flight Blueprints, Whiteboard Clues,
+            // Flight Archive Terminal. Sit at Command Chair is not a readable clue.
+            if (target.GetComponent<P2WhiteboardInspect>()) return true;
+            string name = (target.displayName ?? "").Trim().ToLowerInvariant();
+            if (name.Contains("chair") || name.Contains("착석") ||
+                name.Contains("의자") || name.Contains("incubator") ||
+                name.Contains("medpod") || name.Contains("인큐베이터"))
+                return false;
+
+            foreach (string word in readingNames)
+                if (name.Contains(word)) return true;
+            return false;
+        }
+
+        void UpdateLegacyFeedback()
+        {
+            var manager = GetLegacyManager();
+            if (hintManager != manager)
+            {
+                ReleaseLegacyFeedback();
+                hintManager = manager;
+                if (hintManager) originalManagerDebugHint = hintManager.showDebugHint;
+            }
+
+            // Only replace the old temporary OnGUI prompt if the shared HUD exists.
+            var hud = P2Hud.Instance;
+            if (hintManager)
+                hintManager.showDebugHint = originalManagerDebugHint &&
+                    !(suppressLegacyInteractionPrompt && hud && hud.isActiveAndEnabled);
+
+            // Observe the REAL accepted focus target, not a speculative ray or key press.
+            // The original manager retains CurrentObject throughout its exit transition.
+            bool reading = sharpenLegacyClues && manager && manager.isActiveAndEnabled &&
+                           manager.IsInFocusMode && !MedPodBusy && !Locked && !TeamCollapsed &&
+                           IsLegacyReadTarget(manager.CurrentObject);
+
+            if (legacyReadFocusActive != reading)
+            {
+                legacyReadFocusActive = reading;
+                // Same teammate effect used by P2ReadableView and P2ScreenSurface:
+                // resolution 600, dither 0.15, color bits 7, affine 0.
+                // Its Volume weight fades, so base PSX and infection volumes stay intact.
+                P2ReadableView.ReadFocus.Set(reading);
+            }
+        }
+
+        void ReleaseLegacyFeedback()
+        {
+            if (hintManager) hintManager.showDebugHint = originalManagerDebugHint;
+            hintManager = null;
+            if (legacyReadFocusActive)
+            {
+                legacyReadFocusActive = false;
+                P2ReadableView.ReadFocus.Set(false);
+            }
+        }
+
         public void Flash(string message, float seconds = 2.5f) { if (P2Hud.Instance) P2Hud.Instance.Flash(message, seconds); }
 
         void Update()
         {
+            UpdateMedPodFeedback();
+            UpdateLegacyFeedback();
+            UpdateInteractionInput();
+            // Render prompt AFTER this frame's target/input processing.
             LateHud();
+        }
+
+        void UpdateInteractionInput()
+        {
             if (!playerCamera || Locked || TeamCollapsed) return;
             var kb = Keyboard.current; var mouse = Mouse.current;
-            if (Current == null && TeamSystemBusy) { hoverFocus = null; hoverUse = null; return; }
+            if (Current == null &&
+                (TeamSystemBusy || MedPodBusy || Cursor.lockState != CursorLockMode.Locked ||
+                 (controller && controller.IsInteracting)))
+            {
+                hoverFocus = null;
+                hoverUse = null;
+                return;
+            }
             if (Current == null)
             {
                 hoverFocus = null; hoverUse = null;
@@ -155,13 +430,32 @@ namespace Houston.P2
         {
             var hud = P2Hud.Instance; if (!hud) return;
             if (Locked || TeamCollapsed) { hud.SetPrompt(null, null); hud.SetCrosshair(false); hud.SetHint(""); return; }
-            if (Current == null && TeamSystemBusy) { hud.SetPrompt(null, null); hud.SetCrosshair(false); hud.SetHint(""); return; }
+            if (Current == null && (TeamSystemBusy || MedPodBusy)) { hud.SetPrompt(null, null); hud.SetCrosshair(false); hud.SetHint(""); return; }
             if (Current == null)
             {
-                hud.SetCrosshair(true);
-                string p = hoverFocus ? hoverFocus.Prompt : hoverUse && hoverUse.CanUse ? hoverUse.Prompt : null;
-                hud.SetPrompt("E", p);
-                hud.SetHint(hintOverride);
+                bool free = playerCamera && Cursor.lockState == CursorLockMode.Locked &&
+                            (!controller || !controller.IsInteracting);
+                hud.SetCrosshair(free);
+                string key = "E";
+                string p = null;
+
+                if (free)
+                {
+                    // Priority: medpod, original manager, then the teammate's own
+                    // P2Focusable/P2Usable. None of these UI paths consume input.
+                    if (CanShowMedPodPrompt())
+                        p = medPodPrompt;
+                    else if (TryGetLegacyPrompt(out string legacyKey, out string legacyLabel))
+                    {
+                        key = legacyKey;
+                        p = legacyLabel;
+                    }
+                    else
+                        p = hoverFocus ? hoverFocus.Prompt :
+                            hoverUse && hoverUse.CanUse ? hoverUse.Prompt : null;
+                }
+                hud.SetPrompt(key, p);
+                hud.SetHint(free ? hintOverride : "");
             }
             else
             {

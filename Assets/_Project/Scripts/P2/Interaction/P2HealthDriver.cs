@@ -15,6 +15,10 @@ namespace Houston.P2
         public P2FirstPersonController controller;
         public P2Interactor interactor;
 
+        [Header("P2 통합")]
+        [Tooltip("기존 감염 진행/카메라/쓰러짐을 그대로 둡니다. 약과 엔딩 이벤트만 연결.")]
+        public bool bridgeOnly = false;
+
         [Header("감염도 변화 (분당)")]
         public float startInfection = 20f;
         public float idlePerMin = 0.5f;
@@ -22,7 +26,7 @@ namespace Houston.P2
         public float workingPerMin = 4f;
         public float restingPerMin = -30f;
         [Header("약")]
-        public float medicineAmount = 15f;
+        public float medicineAmount = 30f;
 
         [Header("단계")]
         public float redFrom = 50f;
@@ -48,6 +52,11 @@ namespace Houston.P2
 
         void Start()
         {
+            if (bridgeOnly)
+            {
+                ConnectExistingCollapse();
+                return;
+            }
             if (infection) infection.SetInfection(startInfection);
             BuildOverlay();
         }
@@ -79,14 +88,33 @@ namespace Houston.P2
             return img;
         }
 
+        private void ConnectExistingCollapse()
+        {
+            if (teamCollapse) return;
+            teamCollapse = GetComponent<P2InfectionCollapse>();
+            if (!teamCollapse && infection)
+                teamCollapse = infection.GetComponent<P2InfectionCollapse>();
+            if (!teamCollapse) return;
+            teamCollapse.onDeath ??= new UnityEngine.Events.UnityEvent();
+            teamCollapse.onDeath.AddListener(Collapse);
+        }
+
         public void TakeMedicine()
         {
-            if (infection) infection.AddInfection(-medicineAmount);
+            if (infection && !Collapsed)
+                infection.SetInfection(Mathf.Clamp(infection.Level - Mathf.Max(0f, medicineAmount), 0f, 100f));
         }
 
         void Update()
         {
             if (!infection || Collapsed) return;
+            if (bridgeOnly)
+            {
+                ConnectExistingCollapse();
+                if (P2Hud.Instance)
+                    P2Hud.Instance.SetStatus(infection.Level >= muteFrom ? "● 무전 불가" : "");
+                return;
+            }
             // 팀원 감염 진행(P2InfectionProgression)이 켜져 있으면 감염 증가는 그쪽에 맡긴다 (두 번 오르지 않게).
             // 휴식 회복·약·붉은 화면·쓰러짐은 그대로 여기서
             if (!teamSearched)
@@ -131,6 +159,14 @@ namespace Houston.P2
         {
             if (Collapsed) return;
             Collapsed = true;
+            if (bridgeOnly)
+            {
+                // 기존 쓰러짐 시스템의 사망 연출은 건드리지 않는다.
+                if (interactor) interactor.Locked = true;
+                if (P2Hud.Instance) P2Hud.Instance.SetStatus("");
+                OnCollapsed?.Invoke();
+                return;
+            }
             if (interactor) { interactor.Exit(); interactor.Locked = true; }
             if (controller) controller.SetInteractionMode(true);
             dark.color = Color.black;
@@ -138,6 +174,12 @@ namespace Houston.P2
             notice.text = "";
             if (P2Hud.Instance) P2Hud.Instance.SetStatus("");
             OnCollapsed?.Invoke();
+        }
+
+        void OnDestroy()
+        {
+            if (teamCollapse && teamCollapse.onDeath != null)
+                teamCollapse.onDeath.RemoveListener(Collapse);
         }
     }
 }
