@@ -155,11 +155,19 @@ namespace Houston.P2
         {
             var hud = P2Hud.Instance; if (!hud) return;
             if (Locked || TeamCollapsed) { hud.SetPrompt(null, null); hud.SetCrosshair(false); hud.SetHint(""); return; }
-            if (Current == null && TeamSystemBusy) { hud.SetPrompt(null, null); hud.SetCrosshair(false); hud.SetHint(""); return; }
+            if (Current == null && TeamSystemBusy) { hud.SetPrompt(null, null); hud.SetCrosshair(false); hud.SetHint(TeamFocusHint()); return; }
+            QuietTeamUi();
+            if (Current == null && medPod && medPod.IsBusy)
+            {
+                var ph = medPod.CurrentPhase;
+                hud.SetPrompt(null, null); hud.SetCrosshair(false);
+                hud.SetHint(ph == P2MedPodController.Phase.Resting ? "ESC 나가기" : "");
+                return;
+            }
             if (Current == null)
             {
                 hud.SetCrosshair(true);
-                string p = hoverFocus ? hoverFocus.Prompt : hoverUse && hoverUse.CanUse ? hoverUse.Prompt : null;
+                string p = hoverFocus ? hoverFocus.Prompt : hoverUse && hoverUse.CanUse ? hoverUse.Prompt : TeamNearbyPrompt();
                 hud.SetPrompt("E", p);
                 hud.SetHint(hintOverride);
             }
@@ -168,6 +176,46 @@ namespace Houston.P2
                 hud.SetCrosshair(false); hud.SetPrompt(null, null);
                 hud.SetHint(exiting ? "" : Current.FocusHint ?? (Current.WantsKeyboard ? "ENTER 입력|ESC 나가기" : "ESC 나가기"));
             }
+        }
+
+        // 2026-12-19 사용자: 상호작용 안내를 전부 같은 모양(키캡 + 한 단어)으로.
+        // 팀원 시스템(P2InteractionManager)의 회색 "[LMB / E] Vessel Plans" 글자와 도면 책상의 영어 안내는 끄고 우리 HUD로 보여 준다 (팀원 파일은 안 고침).
+        static readonly System.Reflection.FieldInfo NearbyField =
+            typeof(P2InteractionManager).GetField("nearbyObject", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        P2InteractionProgress teamProgress; bool teamQuieted; P2MedPodController medPod;
+        static readonly System.Reflection.FieldInfo PodVisibleField =
+            typeof(P2MedPodController).GetField("targetVisible", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+
+        void QuietTeamUi()
+        {
+            if (teamQuieted) return;
+            if (!TeamManagerFound) { teamQuieted = true; medPod = FindAnyObjectByType<P2MedPodController>(); if (medPod) { medPod.showDebugHint = false; medPod.showPhaseHud = false; } return; }
+            teamQuieted = true;
+            teamManager.showDebugHint = false;
+            medPod = FindAnyObjectByType<P2MedPodController>();
+            if (medPod) { medPod.showDebugHint = false; medPod.showPhaseHud = false; }
+            foreach (var d in FindObjectsByType<P2Seq01BlueprintDesk>(FindObjectsInactive.Include))
+                if (d.guidanceText) d.guidanceText.gameObject.SetActive(false);
+            teamProgress = FindAnyObjectByType<P2InteractionProgress>();
+        }
+
+        bool TeamManagerFound { get { _ = TeamSystemBusy; return teamManager; } }
+
+        string TeamNearbyPrompt()
+        {
+            QuietTeamUi();
+            if (medPod && medPod.isActiveAndEnabled && medPod.CanInteract && PodVisibleField != null && (bool)PodVisibleField.GetValue(medPod)) return "캡슐에 눕기";
+            if (!teamManager || !teamManager.isActiveAndEnabled || NearbyField == null) return null;
+            var near = NearbyField.GetValue(teamManager) as P2Interactable;
+            if (!near || !near.IsAvailable(teamProgress)) return null;
+            return near.GetComponent<P2Seq01BlueprintDesk>() ? "도면 보기" : "보기";
+        }
+
+        string TeamFocusHint()
+        {
+            QuietTeamUi();
+            var cur = teamManager ? teamManager.CurrentObject : null;
+            return cur && cur.GetComponent<P2Seq01BlueprintDesk>() ? "←→ 넘기기|ESC 나가기" : "ESC 나가기";
         }
 
         /// <summary>평소 화면 아래 안내 (P2GameFlow가 조작 설명을 띄울 때 씀)</summary>
