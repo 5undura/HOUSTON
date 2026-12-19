@@ -91,6 +91,8 @@ namespace Houston.P2
         void OnProgress()
         {
             if (P2Progress.PilotLost && !ended) { ended = true; StartCoroutine(PilotLostEnding()); return; }
+            // 2026-12-20 사용자: 귀환 코드를 넣으면 → 귀환 승인 완료 → 의자에 앉은 채 페이드 아웃 (레버·캡슐 단계 없이)
+            if (P2Progress.ReturnAuthorized && !ended) { ended = true; StartCoroutine(ReturnEnding()); return; }
             if (finalStage || ended || !P2Progress.ReturnSignalSent) return;
             finalStage = true;
             var inf = health && health.infection ? health.infection : FindFirstObjectByType<P2InfectionStatus>();
@@ -130,6 +132,31 @@ namespace Houston.P2
             hud.ShowCard("", "두 사람은 살아남았고, 인류는 새로운 터전을 찾았다.", "ENDING 01", 1f);
             yield return new WaitForSecondsRealtime(5f);
             hud.ShowCard("HOUSTON", "", "R  다시 시작", 1f);   // 크레딧 내용은 팀이 정하면 채움
+        }
+
+        IEnumerator ReturnEnding()
+        {
+            var hud = P2Hud.Instance;
+            if (health) health.enabled = false;
+            if (progression) progression.SetGrowthEnabled(false);
+            yield return new WaitForSecondsRealtime(3.5f);                       // 터미널에 승인 글이 다 찍히게
+            if (interactor) { interactor.hintOverride = ""; interactor.Exit(); }  // 터미널 → 의자 시점
+            yield return new WaitForSecondsRealtime(1.2f);
+            if (interactor) interactor.Locked = true;
+            P2Sfx.Play(P2Sfx.Kind.Confirm, 0.5f, 0.8f);
+            hud.ShowCard("", "", "", 1f);
+            for (float a = 0f; a < 1f; a += Time.unscaledDeltaTime / 3f) { hud.SetCardAlpha(a); yield return null; }
+            hud.SetCardAlpha(1f);
+            yield return new WaitForSecondsRealtime(1.5f);
+            hud.ShowCard("", "RETURN AUTHORIZED", "", 1f);
+            yield return new WaitForSecondsRealtime(2.5f);
+            hud.ShowCard("", "\"관제실, 들려? 나 돌아왔어.\"", "", 1f);
+            yield return new WaitForSecondsRealtime(3f);
+            hud.ShowCard("", "\"들려. 임무 성공이야.\"", "", 1f);
+            yield return new WaitForSecondsRealtime(3f);
+            hud.ShowCard("", "두 사람은 살아남았고, 인류는 새로운 터전을 찾았다.", "ENDING 01", 1f);
+            yield return new WaitForSecondsRealtime(5f);
+            hud.ShowCard("HOUSTON", "", "R  다시 시작", 1f);   // 크레딧은 우진 님 작업
         }
 
         // 확정안 ENDING 02 우주선 소실 (P2 쪽): 업링크 맥박이 일자로 → 긴 신호음 → 엔딩

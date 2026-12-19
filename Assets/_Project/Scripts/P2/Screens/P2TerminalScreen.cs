@@ -114,7 +114,9 @@ namespace Houston.P2
             wipe.enabled = wipeLine.enabled = false;
 
             Print("B-07 ADMIN TERMINAL  READY");
-            Print("UPLINK: SEARCHING...");
+            // 2026-12-20 사용자: 내비와 터미널에 뭘 넣는지 헷갈린다 → 첫 화면에 한 줄씩
+            Print("입력: <color=" + AmberHex + ">탐사선 이름 · 코드</color>");
+            Print("좌표 → 가운데 항로 화면");
             Print("");
             stable = lines.Count;
             Refresh();
@@ -131,7 +133,7 @@ namespace Houston.P2
             else
             {
                 // 나가면 묻던 것은 취소 (리뷰: Y/N 확인이 남아 나중 입력을 먹거나, 귀환 뒤 Y로 엔딩 02가 났음)
-                if (confirmLost) { confirmLost = false; Print("CANCELLED."); FinishTyping(); }
+                if (confirmLost) { confirmLost = false; Print("취소."); FinishTyping(); }
                 awaiting = null;
             }
             Refresh();
@@ -291,12 +293,12 @@ namespace Houston.P2
             switch (head)
             {
                 case "HELP":
-                    Print("SEARCH <ID NAME>   VESSEL / PLANET RECORD");
-                    Print("ERROR  <CODE>      FAULT LOOKUP");
-                    Print("SURVEY <CODE>      SURVEY RESULT");
-                    Print("RETURN <CODE>      RETURN APPROVAL");
-                    Print("PILOT LOST         PILOT SIGNAL LOST");
-                    Print("CODES ALONE WORK TOO.  TAB = COMPLETE");
+                    Print("SEARCH <ID 이름>   탐사선·행성 기록");
+                    Print("ERROR  <코드>      오류 조회");
+                    Print("SURVEY <코드>      탐사 결과");
+                    Print("RETURN <코드>      귀환 승인");
+                    Print("PILOT LOST         조종사 신호 상실");
+                    Print("코드만 쳐도 됨.  TAB = 자동완성");
                     return;
                 case "CLEAR": lines.Clear(); plainLen.Clear(); stable = 0; return;
                 case "SEARCH": awaiting = null; Search(rest); return;
@@ -314,10 +316,14 @@ namespace Houston.P2
             if (data && P2ScreenData.Find(data.surveys, cmd) != null) { Survey(cmd); return; }
             if (data && P2ScreenData.Find(data.planets, cmd) != null) { Search(cmd); return; }
             if (data && !string.IsNullOrWhiteSpace(data.returnCode) && P2ScreenData.Normalize(cmd) == P2ScreenData.Normalize(data.returnCode)) { Return(cmd); return; }
-            if (cmd.StartsWith("HX") || cmd.StartsWith("KE")) { Search(cmd); return; }
+            // 기체 모델을 기다리는 중이면 HX·KE로 시작해도 모델 답으로 받는다 (2026-12-20 플레이테스트: 검색으로 빠져 헷갈림)
             if (awaiting != null) { FollowUp(cmd); return; }
-            Fail("UNKNOWN: " + cmd);
-            Print("TRY  SEARCH / ERROR / SURVEY / RETURN");
+            if (cmd.StartsWith("HX") || cmd.StartsWith("KE")) { Search(cmd); return; }
+            if (data && data.vessels != null && cmd.Length >= 3) foreach (var v in data.vessels) if (v != null && P2ScreenData.Normalize(v.key).EndsWith(P2ScreenData.Normalize(cmd))) { Search(cmd); return; }
+            // 좌표(B-2 같은 칸 이름)는 이 화면이 아니라 항로 화면에 넣는다
+            if (System.Text.RegularExpressions.Regex.IsMatch(cmd, "^[A-J] ?-? ?(10|[1-9])$")) { Fail("좌표는 가운데 항로 화면에 입력"); return; }
+            Fail("알 수 없는 입력: " + cmd);
+            Print("명령: SEARCH / ERROR / SURVEY / RETURN");
         }
 
         // 오류 줄은 타자 없이 바로 빨갛게
@@ -325,31 +331,31 @@ namespace Houston.P2
 
         void Search(string q)
         {
-            if (q.Length == 0) { Fail("SEARCH <ID NAME>   e.g. HX-00 NAME"); return; }
+            if (q.Length == 0) { Fail("SEARCH <ID 이름>   예: HX-00 NAME"); return; }
             var e = data ? P2ScreenData.Find(data.vessels, q) ?? P2ScreenData.Find(data.planets, q) : null;
             if (e != null) { Print(e.response); return; }
             string n = P2ScreenData.Normalize(q);
             // ID만 쳤을 때 (이름은 복도 현황판에 있음)
             if (data && data.vessels != null && n.Length >= 3)
                 foreach (var v in data.vessels)
-                    if (v != null && P2ScreenData.Normalize(v.key).StartsWith(n))
-                    { Fail("ID + VESSEL NAME REQUIRED"); return; }
+                    if (v != null && (P2ScreenData.Normalize(v.key).StartsWith(n) || P2ScreenData.Normalize(v.key).EndsWith(n)))   // 이름만 쳐도 (2026-12-20 플레이테스트: WREN → 기록 없음)
+                    { Fail("ID와 탐사선 이름을 같이 입력"); return; }
             // "KE-447"처럼 행성 이름 앞부분 (확정안 SEQ06: C/D 구분)
             if (data && data.planets != null && n.Length >= 3)
             {
                 var hits = new List<string>();
                 foreach (var pl in data.planets)
                     if (pl != null && P2ScreenData.Normalize(pl.key).StartsWith(n)) hits.Add(pl.key);
-                if (hits.Count > 0) { Print(hits.Count + " MATCHES:  " + string.Join("  ", hits)); return; }
+                if (hits.Count > 0) { Print("검색 " + hits.Count + "건:  " + string.Join("  ", hits)); return; }
             }
-            Fail("NO RECORD: " + q);
+            Fail("기록 없음: " + q);
         }
 
         void Error(string q)
         {
-            if (q.Length == 0) { Fail("ERROR <CODE>   e.g. SX0000"); return; }
+            if (q.Length == 0) { Fail("ERROR <코드>   예: SX0000"); return; }
             var e = data ? P2ScreenData.Find(data.errors, q) : null;
-            if (e == null) { Fail("UNKNOWN FAULT CODE: " + q); return; }
+            if (e == null) { Fail("없는 오류 코드: " + q); return; }
             Print(e.response);
             awaiting = string.IsNullOrWhiteSpace(e.followUpResponse) ? null : e;
             if (data && !string.IsNullOrWhiteSpace(data.fuelFaultCode) && P2ScreenData.Normalize(q) == P2ScreenData.Normalize(data.fuelFaultCode) && !P2Progress.FuelFaultSeen)
@@ -361,7 +367,7 @@ namespace Houston.P2
         {
             string want = awaiting.followUpKey;
             if (!string.IsNullOrWhiteSpace(want) && P2ScreenData.Normalize(v) != P2ScreenData.Normalize(want))
-            { Fail("MODEL NOT RECOGNIZED: " + v); return; }
+            { Fail("등록되지 않은 기체 모델: " + v); return; }
             Print(awaiting.followUpResponse);
             awaiting = null;
             modelOk++;
@@ -369,14 +375,14 @@ namespace Houston.P2
 
         void Survey(string q)
         {
-            if (q.Length == 0) { Fail("SURVEY <CODE>   e.g. A00000"); return; }
+            if (q.Length == 0) { Fail("SURVEY <코드>   예: A00000"); return; }
             if (data && data.surveys != null && data.surveys.Length > 0)
             {
                 // 확정안: 행성마다 식별 코드가 따로 (A44202 → 행성 A 부적합, B447D1 → KE-447D 적합)
                 int idx = -1;
                 for (int i = 0; i < data.surveys.Length; i++)
                     if (data.surveys[i] != null && P2ScreenData.Normalize(data.surveys[i].key) == P2ScreenData.Normalize(q)) idx = i;
-                if (idx < 0) { Fail("NO SURVEY DATA: " + q); return; }
+                if (idx < 0) { Fail("탐사 자료 없음: " + q); return; }
                 Print(data.surveys[idx].response);
                 int bit = 1 << idx;
                 if ((P2Progress.Surveys & bit) == 0)
@@ -389,7 +395,7 @@ namespace Houston.P2
             }
             string want = data ? data.surveyCode : "";
             if (!string.IsNullOrWhiteSpace(want) && P2ScreenData.Normalize(q) != P2ScreenData.Normalize(want))
-            { Fail("NO SURVEY DATA: " + q); return; }
+            { Fail("탐사 자료 없음: " + q); return; }
             Print(data ? data.surveyResult : "[DATA PENDING]");
             if (!SurveyDone) { P2Progress.Surveys |= 1; SurveyCompleted?.Invoke(); P2Progress.Notify(); }
         }
@@ -397,10 +403,10 @@ namespace Houston.P2
         // 확정안 SEQ08: P1이 REBOOT 후 받은 RT-2751 → 승인 → 업링크 레버로 귀환 신호
         void Return(string q)
         {
-            if (q.Length == 0) { Fail("RETURN <CODE>   e.g. RT-0000"); return; }
+            if (q.Length == 0) { Fail("RETURN <코드>   예: RT-0000"); return; }
             string want = data ? data.returnCode : "";
             if (string.IsNullOrWhiteSpace(want) || P2ScreenData.Normalize(q) != P2ScreenData.Normalize(want))
-            { Fail("INVALID RETURN CODE: " + q); return; }
+            { Fail("잘못된 귀환 코드: " + q); return; }
             Print(data.returnResponse);
             if (!P2Progress.ReturnAuthorized) { P2Progress.ReturnAuthorized = true; P2Progress.Notify(); }
         }
@@ -408,25 +414,25 @@ namespace Houston.P2
         // 확정안 ENDING 02: 조종사가 "기체 잃었다"고 하면 관제가 직접 신호 상실을 기록한다 (P1 SIGNAL LOST? 버튼과 짝)
         void Pilot(string q)
         {
-            if (P2ScreenData.Normalize(q) != P2ScreenData.Normalize("LOST")) { Fail("PILOT LOST"); return; }
-            if (P2Progress.PilotLost) { Print("PILOT SIGNAL ALREADY LOST."); return; }
-            if (P2Progress.ReturnSignalSent) { Fail("PILOT LINK ACTIVE - AUTO RETURN"); return; }
-            Print("<color=" + RedHex + ">CONFIRM PILOT SIGNAL LOST?</color>");
-            Print("<color=" + RedHex + ">THIS ENDS THE MISSION.  Y / N</color>");
+            if (P2ScreenData.Normalize(q) != P2ScreenData.Normalize("LOST")) { Fail("PILOT LOST 로 입력"); return; }
+            if (P2Progress.PilotLost) { Print("조종사 신호는 이미 끊겼다."); return; }
+            if (P2Progress.ReturnSignalSent) { Fail("조종사 연결 중 - 자동 귀환 진행"); return; }
+            Print("<color=" + RedHex + ">조종사 신호 상실로 기록할까?</color>");
+            Print("<color=" + RedHex + ">임무가 끝난다.  Y / N</color>");
             confirmLost = true;
         }
 
         void ConfirmLost(string a)
         {
             confirmLost = false;
-            if ((a == "Y" || a == "YES") && P2Progress.ReturnSignalSent) { Fail("PILOT LINK ACTIVE - AUTO RETURN"); return; }
+            if ((a == "Y" || a == "YES") && P2Progress.ReturnSignalSent) { Fail("조종사 연결 중 - 자동 귀환 진행"); return; }
             if (a == "Y" || a == "YES")
             {
-                Print("PILOT LINK TERMINATED.");
-                Print("<color=" + RedHex + ">PILOT SIGNAL LOST.</color>");
+                Print("조종사 연결 종료.");
+                Print("<color=" + RedHex + ">조종사 신호 상실.</color>");
                 P2Progress.PilotLost = true; P2Progress.Notify();
             }
-            else Print("CANCELLED.");
+            else Print("취소.");
         }
 
         // ---------- 출력 ----------
@@ -438,12 +444,17 @@ namespace Houston.P2
                 // 한 줄 폭을 넘으면 직접 나눈다 (자동 줄바꿈이 줄 수를 늘려 최신 줄이 잘리지 않게)
                 string l = raw;
                 bool tagged = l.StartsWith("<color");
-                while (!tagged && l.Length > LineChars) { Add(l.Substring(0, LineChars)); l = l.Substring(LineChars); }
+                while (!tagged && Width(l) > LineChars) { int cut = CutAt(l, LineChars); Add(l.Substring(0, cut)); l = l.Substring(cut); }
                 Add(l);
             }
             while (lines.Count > MaxLines) { lines.RemoveAt(0); plainLen.RemoveAt(0); stable = Mathf.Max(0, stable - 1); }
             lastShownInt = -1;
         }
+
+        // 한글은 영문 두 칸 폭 (줄 나눔을 글자 수가 아니라 폭으로)
+        static int W(char c) => c >= 0x1100 ? 2 : 1;
+        static int Width(string l) { int w = 0; foreach (var c in l) w += W(c); return w; }
+        static int CutAt(string l, int max) { int w = 0; for (int i = 0; i < l.Length; i++) { w += W(l[i]); if (w > max) return Mathf.Max(1, i); } return l.Length; }
 
         void Add(string l)
         {
@@ -459,7 +470,7 @@ namespace Houston.P2
         {
             if (l.Contains("<color")) return l;
             if (l.StartsWith("> ")) return "<color=" + AmberHex + ">" + l + "</color>";   // 데이터의 "> 할 일" 줄
-            if (l.Contains("LAST RECORD")) return l;   // 마지막 기록 위치는 불러 줄 값이 아님 (주황 = 무전으로 불러 줄 값)
+            if (l.Contains("마지막 기록")) return l;   // 마지막 기록 위치는 불러 줄 값이 아님 (주황 = 무전으로 불러 줄 값)
             return Key.Replace(l, m => m.Value == "B-07" ? m.Value : "<color=" + AmberHex + ">" + m.Value + "</color>");
         }
 

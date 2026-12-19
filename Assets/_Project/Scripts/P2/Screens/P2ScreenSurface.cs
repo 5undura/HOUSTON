@@ -161,7 +161,8 @@ namespace Houston.P2
             t.transform.SetParent(Root, false);
             t.font = UIFont;
             // 픽셀 폰트는 12px 설계라, 렌더 배율(2)에서 글자 크기 6 = 정확히 1배, 12 = 2배. 그 사이 크기는 획이 뭉개진다
-            if (UIFont && UIFont == pixelFont) size = size <= 8 ? 6 : 12 * Mathf.Max(1, Mathf.RoundToInt(size / 12f));
+            if (UIFont && UIFont == pixelFont) size = size <= 5 ? 6 : 12 * Mathf.Max(1, Mathf.RoundToInt(size / 12f));   // 7~9로 적은 글자도 12 (6은 멀리서 안 읽힘)
+            t.fontSize = size;   // 12/18 픽셀 폰트 교체 때 빠져서 모든 글자가 기본 14로 커져 칸을 넘쳤음 (2026-12-20)
             t.color = color;
             t.alignment = align;
             t.horizontalOverflow = HorizontalWrapMode.Wrap;

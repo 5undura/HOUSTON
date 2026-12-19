@@ -30,7 +30,8 @@ namespace Houston.P2
             // 팀원 상호작용 시스템이 보고 있는 중(ESC = 그쪽 나가기)이거나 다른 UI가 조작을 잠갔으면 일시정지 안 함
             menu.CanOpen = () => (!interactor || (!interactor.IsFocused && !interactor.TeamSystemBusy)) &&
                                  (!controller || !controller.IsInteracting) &&
-                                 (!flow || (flow.Started && !flow.Ended)) && (!health || !health.Collapsed);
+                                 (!flow || (flow.Started && !flow.Ended)) && (!health || !health.Collapsed) &&
+                                 (!interactor || Time.unscaledTime - interactor.LastExitTime > 0.6f);   // 바인더·화면 닫는 ESC 연타로 바로 열리지 않게 (2026-12-20 플레이테스트)
         }
 
         void OnEnable() { HoustonSettings.Changed += Apply; HoustonPauseMenu.PausedChanged += OnPaused; Apply(); }
@@ -53,6 +54,15 @@ namespace Houston.P2
         {
             if (interactor) interactor.Locked = paused;
             if (controller && (!interactor || !interactor.IsFocused)) controller.SetInteractionMode(paused);
+            if (!paused && isActiveAndEnabled) StartCoroutine(Relock());
+        }
+
+        // 메뉴를 ESC로 닫으면 같은 프레임에 이동 컨트롤러도 ESC를 받아 커서를 풀어 버림 → 한 프레임 뒤 다시 잠근다 (2026-12-20 플레이테스트)
+        System.Collections.IEnumerator Relock()
+        {
+            yield return null;
+            if (HoustonPauseMenu.Paused || (interactor && interactor.IsFocused) || (controller && controller.IsInteracting)) yield break;
+            Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false;
         }
     }
 }

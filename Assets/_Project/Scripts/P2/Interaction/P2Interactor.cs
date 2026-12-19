@@ -27,6 +27,11 @@ namespace Houston.P2
         Vector3 savedLocalPos; Quaternion savedLocalRot;
 
         public bool IsFocused => Current != null;
+        /// <summary>마지막으로 보던 것에서 완전히 나온 시각 (ESC 연타로 바로 일시정지가 열리지 않게)</summary>
+        public float LastExitTime { get; private set; } = -9f;
+        public bool Exiting => exiting;
+        // 2026-12-20 의자: 앉은 상태(P2Seat)에서 화면을 열면 화면을 나갈 때 의자 시점으로 돌아간다
+        P2Focusable outer; float baseFov;
         P2InteractionManager teamManager; bool teamSearched;
         /// <summary>팀원 상호작용 시스템이 화면·물건을 보고 있는 중</summary>
         public bool TeamSystemBusy
@@ -67,11 +72,22 @@ namespace Houston.P2
                         hit.collider.GetComponentInParent<P2MedPodController>()) break;
                     var redirect = hit.collider.GetComponentInParent<P2FocusRedirect>();
                     var f = redirect ? redirect.target : hit.collider.GetComponentInParent<P2Focusable>();
+                    // 의자에 딸린 벽 화면은 서서는 못 쓴다 → 의자로 안내 (2026-12-20 사용자)
+                    if (f && !(f is P2Seat)) { var seat = P2Seat.For(f); if (seat) f = seat; }
                     var u = f ? null : hit.collider.GetComponentInParent<P2Usable>();
                     if (f || u)
                     {
                         // 선반처럼 통째로 감싼 큰 충돌 상자 안에 있는 종이는 통과해서 고른다. 벽 너머는 막힌다
                         if (blocker && !blocker.bounds.Contains(hit.collider.bounds.center)) break;
+                        // 큰 충돌 상자(화이트보드 받침대 등) 안에 붙은 작은 단서가 뒤에 맞으면 그쪽을 고른다 (2026-12-20 포스트잇)
+                        if (f && !(f is P2Seat))
+                            foreach (var h2 in hits)
+                            {
+                                if (h2.distance <= hit.distance) continue;
+                                var f2 = h2.collider.GetComponentInParent<P2Focusable>();
+                                if (f2 && f2 != f && !(f2 is P2Seat) && hit.collider.bounds.Contains(h2.collider.bounds.center) &&
+                                    h2.collider.bounds.size.sqrMagnitude < hit.collider.bounds.size.sqrMagnitude * 0.1f) { f = f2; break; }
+                            }
                         hoverFocus = f; hoverUse = u; break;
                     }
                     if (!blocker) blocker = hit.collider;
@@ -92,7 +108,19 @@ namespace Houston.P2
 
         public void Enter(P2Focusable f)
         {
-            if (Current != null || f == null) return;
+            if (f == null) return;
+            if (Current != null)
+            {
+                if (!(Current is P2Seat) || exiting || outer != null) return;
+                // 의자 → 화면: 플레이어 원래 자리(savedLocal·near)는 그대로 두고 의자 시점에서 출발
+                outer = Current; outer.SetFocused(false);
+                baseFov = fromFov;
+                fromPos = playerCamera.transform.position; fromRot = playerCamera.transform.rotation; fromFov = playerCamera.fieldOfView;
+                Current = f; exiting = false; t = 0f;
+                P2Sfx.Play(P2Sfx.Kind.Focus, 0.7f);
+                f.SetFocused(true);
+                return;
+            }
             Current = f; exiting = false; t = 0f;
             fromPos = playerCamera.transform.position; fromRot = playerCamera.transform.rotation; fromFov = playerCamera.fieldOfView;
             // 2026-12-12 플레이 테스트: 작은 종이는 카메라 근접 잘림 거리보다 가까워서 안 보였음 (벽·바닥이 비침) → 보는 동안만 줄임
@@ -108,11 +136,12 @@ namespace Houston.P2
         {
             if (Current == null || !playerCamera) return;
             Current.SetFocused(false);
+            if (outer) { fromFov = baseFov; outer = null; }
             playerCamera.transform.localPosition = savedLocalPos;
             playerCamera.transform.localRotation = savedLocalRot;
             playerCamera.fieldOfView = fromFov;
             playerCamera.nearClipPlane = savedNear;
-            Current = null; exiting = false; t = 0f;
+            Current = null; exiting = false; LastExitTime = Time.unscaledTime; t = 0f;
         }
 
         bool TeamCollapsed => controller && controller.CollapseActive;
@@ -132,7 +161,19 @@ namespace Houston.P2
             float k = t * t * (3f - 2f * t);
             Current.GetFocusPose(out var toPos, out var toRot);
             var parent = playerCamera.transform.parent;
-            if (exiting && parent)
+            if (exiting && outer)
+            {
+                outer.GetFocusPose(out fromPos, out fromRot);   // 화면 → 의자 시점으로
+                if (t <= 0f)
+                {
+                    playerCamera.transform.SetPositionAndRotation(fromPos, fromRot);
+                    playerCamera.fieldOfView = fromFov;
+                    Current = outer; outer = null; exiting = false; t = 1f; fromFov = baseFov;
+                    Current.SetFocused(true);
+                    return;
+                }
+            }
+            else if (exiting && parent)
             {
                 fromPos = parent.TransformPoint(savedLocalPos);   // 지금 플레이어 시점으로 되돌아간다
                 fromRot = parent.rotation * savedLocalRot;
@@ -146,7 +187,7 @@ namespace Houston.P2
                 playerCamera.transform.localRotation = savedLocalRot;
                 playerCamera.fieldOfView = fromFov;
                 playerCamera.nearClipPlane = savedNear;
-                Current = null; exiting = false;
+                Current = null; exiting = false; LastExitTime = Time.unscaledTime;
                 if (controller && !Locked) controller.SetInteractionMode(false);
             }
         }
@@ -170,6 +211,12 @@ namespace Houston.P2
                 string p = hoverFocus ? hoverFocus.Prompt : hoverUse && hoverUse.CanUse ? hoverUse.Prompt : TeamNearbyPrompt();
                 hud.SetPrompt("E", p);
                 hud.SetHint(hintOverride);
+            }
+            else if (Current is P2Seat seat && !exiting)
+            {
+                // 앉아 있을 때: 고른 화면 이름을 같은 키캡 안내로 ("E 터미널")
+                hud.SetCrosshair(false); hud.SetPrompt("E", seat.SelectedLabel);
+                hud.SetHint(seat.FocusHint);
             }
             else
             {
