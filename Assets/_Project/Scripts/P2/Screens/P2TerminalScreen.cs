@@ -170,7 +170,7 @@ namespace Houston.P2
                 if (kb.downArrowKey.wasPressedThisFrame) Recall(-1);
                 if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame) Submit();
             }
-            if (Focused && (int)(Time.unscaledTime * 2f) % 2 != blinkPhase) { blinkPhase ^= 1; Refresh(); }
+            if ((int)(Time.unscaledTime * 2f) % 2 != blinkPhase) { blinkPhase ^= 1; Refresh(); }
             if (outText) Animate();
         }
 
@@ -552,10 +552,10 @@ namespace Houston.P2
         {
             if (!outText) return;
             outText.text = Body();
-            bool cursor = Focused && blinkPhase == 0;
+            bool cursor = blinkPhase == 0;   // 2026-12-20 앉기 전에도 깜빡임
             string ghost = Focused ? Ghost() : "";
             // 커서가 꺼질 때도 자리를 차지해 흐린 글자가 흔들리지 않게
-            inText.text = "> " + input + (Focused ? (cursor ? "_" : "<color=#00000000>_</color>") : "") +
+            inText.text = "> " + input + (cursor ? "_" : "<color=#00000000>_</color>") +
                           (ghost.Length > 0 ? "<color=" + GhostHex + ">" + ghost + "</color>" : "");
 
             // 치는 중인 명령 칩에 불

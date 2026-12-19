@@ -26,6 +26,7 @@ Material:
   m_ModifiedSerializedProperties: 16
   m_ValidKeywords:
   - HOUSTON_NO_AFFINE
+  - HOUSTON_NO_SNAP
   m_InvalidKeywords: []
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 0

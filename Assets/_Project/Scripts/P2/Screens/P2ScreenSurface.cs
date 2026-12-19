@@ -35,6 +35,8 @@ namespace Houston.P2
         RenderTexture rt;
         Material mat;
         float flickerSeed;
+        RawImage rollBar;
+        static Texture2D s_rollTex;
 
         public override string Prompt => "화면 사용";
         // 2026-12-17: 모니터 글자도 PSX 240줄에서 뭉개짐 → 종이처럼 보는 동안만 해상도 올림
@@ -51,12 +53,27 @@ namespace Houston.P2
             UIFont = pixelFont ? pixelFont : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             BuildSurface();
             BuildContent();
+            BuildRollBar();
+        }
+
+        // 2026-12-20 사용자: 가운데 모니터가 처음엔 멈춘 그림처럼 보임 → 모든 CRT에 위에서 아래로 천천히 지나가는 밝은 띠
+        void BuildRollBar()
+        {
+            if (!s_rollTex)
+            {
+                s_rollTex = new Texture2D(1, 32, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, name = "P2_CRTRoll" };
+                for (int i = 0; i < 32; i++) { float k = Mathf.Sin(i / 31f * Mathf.PI); s_rollTex.SetPixel(0, i, new Color(1f, 1f, 1f, k * k)); }
+                s_rollTex.Apply();
+            }
+            rollBar = AddImage(s_rollTex, 0, -60, frameSize.x, 48);
+            rollBar.color = new Color(0.6f, 1f, 0.7f, 0.07f);
         }
 
         void BuildSurface()
         {
             var size = frameSize * scale;
-            rt = new RenderTexture(size.x, size.y, 16) { filterMode = FilterMode.Point, name = "RT_" + name };
+            // 2026-12-20 밉 추가: 멀리서 화면 글자가 자글거리던 것 (가까이선 Point 그대로)
+            rt = new RenderTexture(size.x, size.y, 16) { filterMode = FilterMode.Point, useMipMap = true, autoGenerateMips = true, name = "RT_" + name };
             var holder = new GameObject("ScreenUI_" + name);
             holder.transform.position = new Vector3(0f, -5000f - 50f * s_count++, 0f);
 
@@ -106,6 +123,12 @@ namespace Houston.P2
             if (flickerSeed == 0f) flickerSeed = Random.value * 100f;
             float k = 0.94f + 0.06f * Mathf.PerlinNoise(Time.unscaledTime * 7f, flickerSeed);
             mat.SetColor("_EmissionColor", Color.white * (0.85f * k));
+            if (rollBar)
+            {
+                float t = Mathf.Repeat(Time.unscaledTime / 6.5f + flickerSeed, 1f);
+                rollBar.rectTransform.anchoredPosition = new Vector2(0f, -Mathf.Lerp(-48f, frameSize.y, t));
+                rollBar.transform.SetAsLastSibling();
+            }
         }
 
         // 2026-12-18 리뷰: 한/영이 한글이면 글자가 조용히 안 들어갔음 → 문자 대신 물리 키 위치로 읽는다 (A-Z, 0-9, -, 스페이스)

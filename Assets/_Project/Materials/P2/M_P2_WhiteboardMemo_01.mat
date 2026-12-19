@@ -13,6 +13,7 @@ Material:
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords:
   - HOUSTON_NO_AFFINE
+  - HOUSTON_NO_SNAP
   - _ALPHATEST_ON
   m_InvalidKeywords: []
   m_LightmapFlags: 4
@@ -107,6 +108,7 @@ Material:
     - _OcclusionStrength: 1
     - _PSXDepthBias: -2
     - _PSXNoAffine: 1
+    - _PSXNoSnap: 1
     - _Parallax: 0.02
     - _QueueOffset: 0
     - _ReceiveShadows: 1
