@@ -273,6 +273,7 @@ namespace Houston.P1
         }
 
         bool loggedGlow;
+        internal bool BlackedOut => blackedOut != null;   // 전등이 완전히 꺼진 동안 (완료 알림 테두리도 끈다)
 
         static bool IsScreen(Renderer r)
         {
