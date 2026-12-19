@@ -214,12 +214,12 @@ def uplink_frame(out):
 
 def vital_frame(out):
     s = C(320, 236, (4, 10, 14))
-    _header(s, "VITAL MONITOR", "PILOT  HX-21")
+    _header(s, "VITAL MONITOR", "OP-2217")   # 2026-12-19 사용자: 조종사 대신 P2 자신의 생체 신호
     # 노션 기획: P2 체력은 보이지 않음 → 체력 막대 대신 우주선 시스템 상태 3칸 (SEQ04 POWER LOST 표시용, 글자는 코드)
     s.text(6, 18, "SHIP SYSTEMS", CYAN)
     for k, t in enumerate(("POWER", "NAV", "COMM")):
         x0 = 6 + k * 103; s.frame(x0, 27, x0 + 99, 46, CYAN); s.text(x0 + 3, 30, t, DIM)
-    s.text(6, 52, "PILOT BIOSIGNAL", GREEN)
+    s.text(6, 52, "OPERATOR BIOSIGNAL", GREEN)
     gx0, gy0, gx1, gy1 = 6, 61, 314, 171                 # 파형 자리
     for x in range(gx0, gx1, 11): s.line(x, gy0, x, gy1, (12, 30, 28))
     for y in range(gy0, gy1, 11): s.line(gx0, y, gx1, y, (12, 30, 28))
