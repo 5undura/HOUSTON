@@ -157,7 +157,7 @@ namespace Houston.P2
                 }
             }
             float size = Mathf.Max(b.size.x, b.size.y, b.size.z);
-            float d = distance > 0f ? distance : Mathf.Max(0.16f, size * 0.5f / Mathf.Tan(FocusFov * 0.5f * Mathf.Deg2Rad) * 0.95f);
+            float d = distance > 0f ? distance : Mathf.Max(0.16f, size * 0.5f / Mathf.Tan(FocusFov * 0.5f * Mathf.Deg2Rad) * 1.1f);   // 0.95면 세로 종이 위아래가 화면 밖으로 잘렸음 (2026-12-20 플레이테스트)
             rotation = Quaternion.LookRotation(-normal, up);
             float z = zoom * zoom * (3f - 2f * zoom);
             // 확대 중엔 화면에 보이는 만큼만 남기고 종이 끝까지 둘러볼 수 있게 (보이는 반폭 = 종이 반폭 × 확대 거리 비율)

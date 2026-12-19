@@ -358,6 +358,7 @@ namespace Houston.P2
             if (e == null) { Fail("없는 오류 코드: " + q); return; }
             Print(e.response);
             awaiting = string.IsNullOrWhiteSpace(e.followUpResponse) ? null : e;
+            if (awaiting != null && !P2Progress.PowerFault) { P2Progress.PowerFault = true; P2Progress.Notify(); }
             if (data && !string.IsNullOrWhiteSpace(data.fuelFaultCode) && P2ScreenData.Normalize(q) == P2ScreenData.Normalize(data.fuelFaultCode) && !P2Progress.FuelFaultSeen)
             { P2Progress.FuelFaultSeen = true; P2Progress.Notify(); }
         }
@@ -371,6 +372,7 @@ namespace Houston.P2
             Print(awaiting.followUpResponse);
             awaiting = null;
             modelOk++;
+            if (!P2Progress.PowerGuided) { P2Progress.PowerGuided = true; P2Progress.Notify(); }
         }
 
         void Survey(string q)

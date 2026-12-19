@@ -207,6 +207,12 @@ namespace Houston.P2
         void SetMode(Mode m)
         {
             Current = m;
+            if (Application.isPlaying && m == Mode.Route)
+            {
+                bool changed = phase == 2 ? !P2Progress.EmergencyRoute : !P2Progress.RouteSet;
+                if (phase == 2) P2Progress.EmergencyRoute = true; else P2Progress.RouteSet = true;
+                if (changed) P2Progress.Notify();
+            }
             if (Application.isPlaying && Focused) P2Sfx.Play(m == Mode.Alert ? P2Sfx.Kind.Error : P2Sfx.Kind.Enter, 0.6f);
             bg.texture = m == Mode.Input ? (phase == 2 && codesFrame ? codesFrame : inputFrame) : m == Mode.Route ? (phase == 0 && asteroidFrame ? asteroidFrame : routeFrame) : alertFrame;
             message.text = "";
