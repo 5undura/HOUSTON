@@ -137,6 +137,7 @@ namespace Houston.P2
         {
             var hud = P2Hud.Instance;
             P2Sfx.Play(P2Sfx.Kind.Flatline, 0.7f);
+            var vital = FindAnyObjectByType<P2VitalScreen>(); if (vital) vital.SetPilotLost();
             yield return new WaitForSecondsRealtime(4f);
             if (interactor) { interactor.Exit(); interactor.hintOverride = ""; interactor.Locked = true; }
             if (controller) controller.SetInteractionMode(true);
@@ -153,6 +154,7 @@ namespace Houston.P2
         {
             if (ended) return;
             ended = true;
+            var vital = FindAnyObjectByType<P2VitalScreen>(); if (vital) vital.SetFlatline(true);   // P2 자신이 쓰러짐 → 생체 신호 일자
             StartCoroutine(EndCard());
         }
 
