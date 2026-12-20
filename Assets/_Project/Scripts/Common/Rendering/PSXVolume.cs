@@ -16,6 +16,8 @@ public sealed class PSXVolume : VolumeComponent
     public BoolParameter pixelate = new BoolParameter(true);
     [Tooltip("세로 픽셀 수. PS1은 240")]
     public ClampedIntParameter verticalResolution = new ClampedIntParameter(240, 120, 720);
+    [Tooltip("픽셀 한 칸을 원본 여러 점의 평균으로. 끄면 한 점만 집어서 글씨가 자글거림")]
+    public BoolParameter smoothPixels = new BoolParameter(false);
 
     [Header("색 단계 · 디더링")]
     [Tooltip("채널당 비트 수. PS1은 5 (32단계)")]

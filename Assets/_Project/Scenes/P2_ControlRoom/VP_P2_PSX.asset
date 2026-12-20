@@ -89,7 +89,10 @@ MonoBehaviour:
     m_Value: 1
   verticalResolution:
     m_OverrideState: 1
-    m_Value: 240
+    m_Value: 320
+  smoothPixels:
+    m_OverrideState: 1
+    m_Value: 1
   colorBits:
     m_OverrideState: 1
     m_Value: 5
@@ -111,6 +114,15 @@ MonoBehaviour:
   fogMax:
     m_OverrideState: 1
     m_Value: 1
+  vertexJitter:
+    m_OverrideState: 0
+    m_Value: 1
+  jitterResolution:
+    m_OverrideState: 0
+    m_Value: 180
+  affine:
+    m_OverrideState: 0
+    m_Value: 0.45
 --- !u!114 &2691419388805600010
 MonoBehaviour:
   m_ObjectHideFlags: 3

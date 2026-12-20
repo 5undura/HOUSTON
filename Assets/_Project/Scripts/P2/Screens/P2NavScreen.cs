@@ -16,6 +16,7 @@ namespace Houston.P2
         public enum Mode { Input, Route, Alert }
 
         [Tooltip("UI_P2_Screen_NavInput_01")] public Texture inputFrame;
+        [Tooltip("UI_P2_Screen_NavInput_02 - E-07 탐사 코드 입력 단계 틀")] public Texture codesFrame;
         [Tooltip("UI_P2_Screen_StarMap_01")] public Texture routeFrame;
         [Tooltip("UI_P2_Screen_NavAlert_01")] public Texture alertFrame;
         [Tooltip("UI_P2_Screen_AsteroidChart_01 — 확정안 SEQ03: C-2 입력 뒤 소행성대 지도(18칸)로 조종사 안내")] public Texture asteroidFrame;
@@ -43,7 +44,8 @@ namespace Houston.P2
             bg = AddBackground(inputFrame);
             inputText = AddText("", 146, 111, 200, 12, 8, Green);
             message = AddText("", 8, 200, 432, 12, 7, Amber);
-            routeText = AddText("", 270, 132, 166, 90, 7, Green);
+            routeText = AddText("", 272, 151, 168, 76, 7, Green);   // "ROUTE" 제목 글자 아래부터
+            routeText.lineSpacing = 0.85f; routeText.verticalOverflow = VerticalWrapMode.Overflow;
             alertText = AddText("", 140, 126, 292, 24, 7, White);
             // 틀 그림 아래쪽에 이미 글자가 있어 겹쳐 뭉개졌음 (2026-12-18 QA) → 안내가 있을 때만 바탕색 띠로 덮는다
             hintCover = AddImage(Texture2D.whiteTexture, 4, 213, 440, 17);
@@ -71,8 +73,9 @@ namespace Houston.P2
             message.text = Prompt();
         }
 
-        string Prompt() => phase == 1 ? "PLANET B ROUTE: ENTER PILOT CURRENT POSITION"
-                         : phase == 2 ? "E-07 EMERGENCY ROUTE: ENTER BOTH SURVEY ID CODES"
+        // 아래 안내 줄과 같은 말을 두 번 하지 않게 단계 이름만 (2026-12-20 플레이테스트: 두 줄이 겹쳐 보임)
+        string Prompt() => phase == 1 ? "행성 B 항로"
+                         : phase == 2 ? "E-07 비상 항로"
                          : "";
 
         protected override void OnFocusChanged(bool focused) { focusTime = Time.unscaledTime; Refresh(); }
@@ -109,18 +112,32 @@ namespace Houston.P2
                 }
                 if (Debug.isDebugBuild && kb.f9Key.wasPressedThisFrame && Current == Mode.Route) TriggerCollisionAlert();
             }
-            if (Focused && (int)(Time.unscaledTime * 2f) % 2 != blinkPhase) { blinkPhase ^= 1; Refresh(); }
+            if ((int)(Time.unscaledTime * 2f) % 2 != blinkPhase) { blinkPhase ^= 1; Refresh(); }
         }
 
         void SubmitCoordinate()
         {
             string v = input.Trim();
             if (v.Length == 0) return;
+            // 2026-12-20 사용자: 내비·터미널 입력이 헷갈림 → 터미널용 코드를 넣으면 바로 알려 준다
+            string nv = P2ScreenData.Normalize(v);
+            if (nv.StartsWith("HX") || nv.StartsWith("SX") || nv.StartsWith("RT") || nv.StartsWith("KE") || (phase != 2 && nv.Length >= 5))
+            {
+                message.text = "코드는 왼쪽 터미널에 입력"; P2Sfx.Play(P2Sfx.Kind.Error, 0.6f);
+                input = ""; Refresh();
+                return;
+            }
             if (phase == 2) { SubmitCodes(v); return; }
             string want = data ? (phase == 1 ? data.driftedCoordinate : data.pilotCoordinate) : "";
+            if (!IsSector(v))
+            {
+                message.text = "구역 이름으로 입력 (예: A-7)"; P2Sfx.Play(P2Sfx.Kind.Error, 0.6f);
+                input = ""; Refresh();
+                return;
+            }
             if (!string.IsNullOrWhiteSpace(want) && P2ScreenData.Normalize(v) != P2ScreenData.Normalize(want))
             {
-                message.text = "POSITION MISMATCH - CHECK PILOT COORDINATES"; P2Sfx.Play(P2Sfx.Kind.Error, 0.6f);
+                message.text = "좌표 불일치 - 조종사 좌표 다시 확인"; P2Sfx.Play(P2Sfx.Kind.Error, 0.6f);
                 input = ""; Refresh();
                 return;
             }
@@ -143,12 +160,12 @@ namespace Houston.P2
             int need = codes != null ? codes.Length : 0;
             if (bad || !any)
             {
-                message.text = "UNKNOWN SURVEY CODE - CHECK PLANET SURVEY RECORDS"; P2Sfx.Play(P2Sfx.Kind.Error, 0.6f); Refresh();
+                message.text = "없는 탐사 코드 - 터미널 탐사 기록 확인"; P2Sfx.Play(P2Sfx.Kind.Error, 0.6f); Refresh();
                 return;
             }
             if (codesIn.Count < need)
             {
-                message.text = "CODE ACCEPTED (" + codesIn.Count + "/" + need + ") - ENTER NEXT CODE"; P2Sfx.Play(P2Sfx.Kind.Enter, 0.6f); Refresh();
+                message.text = "코드 확인 (" + codesIn.Count + "/" + need + ") - 다음 코드 입력"; P2Sfx.Play(P2Sfx.Kind.Enter, 0.6f); Refresh();
                 return;
             }
             SetMode(Mode.Route);
@@ -162,14 +179,18 @@ namespace Houston.P2
             SetMode(Mode.Alert);
         }
 
+        // 조종사 화면엔 구역(C-2)과 X/Y 숫자가 같이 떠서 숫자를 넣는 일이 있었음 (2026-12-20 플레이테스트)
+        static bool IsSector(string v) => System.Text.RegularExpressions.Regex.IsMatch(v.Trim().ToUpperInvariant(), @"^[A-Z]\s*-?\s*\d{1,2}$");
+
         void SubmitDrifted()
         {
             string v = input.Trim();
             if (v.Length == 0) return;
+            if (!IsSector(v)) { message.text = "구역 이름으로 입력 (예: A-7)"; P2Sfx.Play(P2Sfx.Kind.Error, 0.6f); input = ""; Refresh(); return; }
             string want = data ? data.driftedCoordinate : "";
             if (!string.IsNullOrWhiteSpace(want) && P2ScreenData.Normalize(v) != P2ScreenData.Normalize(want))
             {
-                message.text = "POSITION MISMATCH - ASK PILOT FOR CURRENT POSITION"; P2Sfx.Play(P2Sfx.Kind.Error, 0.6f);
+                message.text = "좌표 불일치 - 조종사에게 현재 좌표 묻기"; P2Sfx.Play(P2Sfx.Kind.Error, 0.6f);
                 input = ""; Refresh();
                 return;
             }
@@ -186,8 +207,14 @@ namespace Houston.P2
         void SetMode(Mode m)
         {
             Current = m;
+            if (Application.isPlaying && m == Mode.Route)
+            {
+                bool changed = phase == 2 ? !P2Progress.EmergencyRoute : !P2Progress.RouteSet;
+                if (phase == 2) P2Progress.EmergencyRoute = true; else P2Progress.RouteSet = true;
+                if (changed) P2Progress.Notify();
+            }
             if (Application.isPlaying && Focused) P2Sfx.Play(m == Mode.Alert ? P2Sfx.Kind.Error : P2Sfx.Kind.Enter, 0.6f);
-            bg.texture = m == Mode.Input ? inputFrame : m == Mode.Route ? (phase == 0 && asteroidFrame ? asteroidFrame : routeFrame) : alertFrame;
+            bg.texture = m == Mode.Input ? (phase == 2 && codesFrame ? codesFrame : inputFrame) : m == Mode.Route ? (phase == 0 && asteroidFrame ? asteroidFrame : routeFrame) : alertFrame;
             message.text = "";
             Refresh();
         }
@@ -195,42 +222,43 @@ namespace Houston.P2
         void Refresh()
         {
             if (!bg) return;
-            bool cursor = Focused && blinkPhase == 0;
+            bool cursor = blinkPhase == 0;   // 2026-12-20 앉기 전에도 깜빡여야 살아 있는 화면으로 보임
             inputText.text = Current == Mode.Input ? input + (cursor ? "_" : "") : "";
             routeText.text = "";
             alertText.text = "";
             switch (Current)
             {
                 case Mode.Input:
-                    hint.text = phase == 2 ? "TYPE BOTH PLANET SURVEY ID CODES + ENTER" : "";
+                    hint.text = phase == 2 ? "행성 A · B 탐사 코드 두 개 (띄어서)"
+                              : "조종사 현재 구역 입력 (예: A-7)   코드는 왼쪽 터미널";
                     break;
                 case Mode.Route when phase == 2:
                     routeText.text = data ? data.emergencyRoute : "";
                     hint.text = "";
                     break;
                 case Mode.Route when phase == 1 && revised && data && !string.IsNullOrWhiteSpace(data.detourRoute):
-                    routeText.text = "<color=#FFB84D>REVISED ROUTE</color>\nPILOT  " + pilot + "\n" + data.detourRoute;
+                    routeText.text = "<color=#FFB84D>수정 항로</color>\n조종사  " + pilot + "\n" + data.detourRoute;
                     hint.text = "";
                     break;
                 case Mode.Route when phase == 0 && data && !string.IsNullOrWhiteSpace(data.planetASites):
-                    routeText.text = "PILOT  " + pilot + "\nDESTINATION PLANET A\n  " + P2ScreenData.OrPending(data.destinationCoordinate) + "\n" + data.planetASites;
+                    routeText.text = "조종사  " + pilot + "\n행성 A  " + P2ScreenData.OrPending(data.destinationCoordinate) + "\n" + data.planetASites;
                     hint.text = "";
                     break;
                 case Mode.Route:
                     bool planetB = P2TerminalScreen.SurveyDone;
                     string dest = data ? (planetB ? data.nextDestinationCoordinate : data.destinationCoordinate) : "";
-                    string destLabel = planetB ? "DESTINATION  PLANET B" : "DESTINATION";
+                    string destLabel = planetB ? "목적지  행성 B" : "목적지";
                     routeText.text = revised
-                        ? "<color=#FFB84D>REVISED ROUTE</color>\nPILOT  " + pilot + "\nNEW WAYPOINT\n  " + P2ScreenData.OrPending(data ? data.revisedCoordinate : "")
+                        ? "<color=#FFB84D>수정 항로</color>\n조종사  " + pilot + "\n새 경유지\n  " + P2ScreenData.OrPending(data ? data.revisedCoordinate : "")
                           + "\n" + destLabel + "\n  " + P2ScreenData.OrPending(dest)
-                        : "PILOT  " + pilot + "\n" + destLabel + "\n  " + P2ScreenData.OrPending(dest) + "\n\n" + (data ? data.routeNote : "");
+                        : "조종사  " + pilot + "\n" + destLabel + "\n  " + P2ScreenData.OrPending(dest) + "\n\n" + (data ? data.routeNote : "");
                     hint.text = "";
                     break;
                 case Mode.Alert:
                     alertText.text = awaitingPos
-                        ? "REFRESH NEEDS PILOT CURRENT POSITION\n> " + input + (cursor ? "_" : "")
+                        ? "갱신하려면 조종사 현재 좌표 필요\n> " + input + (cursor ? "_" : "")
                         : (data ? data.collisionDetail : "");
-                    hint.text = awaitingPos ? "TYPE POSITION + ENTER" : "PRESS ENTER TO REFRESH ROUTE";
+                    hint.text = awaitingPos ? "좌표 입력 + ENTER" : "ENTER = 항로 갱신";
                     break;
             }
             hintCover.enabled = hint.text.Length > 0;

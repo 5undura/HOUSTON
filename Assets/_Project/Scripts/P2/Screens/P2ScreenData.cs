@@ -87,6 +87,11 @@ namespace Houston.P2
         public static bool ReturnAuthorized;   // RETURN RT-2751
         public static bool ReturnSignalSent;   // 업링크 레버로 귀환 신호 전송
         public static bool PilotLost;          // 터미널 PILOT LOST (조종사가 무전으로 기체를 잃었다고 알림 → 엔딩 02)
+        // 생체 모니터 SHIP SYSTEMS 칸용 (2026-12-20 플레이테스트: 끝까지 "--") — 관제실이 터미널·항로 화면으로 알게 된 것만
+        public static bool PowerFault;         // 전원 오류(기체 모델을 묻는 오류) 조회
+        public static bool PowerGuided;        // 기체 모델 확인 → 복구 절차 전달
+        public static bool RouteSet;           // 항로 화면에 조종사 좌표 → 항로
+        public static bool EmergencyRoute;     // E-07 비상 항로 계산
         public static event System.Action Changed;
         public static void Notify() => Changed?.Invoke();
 
@@ -94,6 +99,6 @@ namespace Houston.P2
         static void ResetStatics() { Reset(); Changed = null; }
 
         /// <summary>R 재시작 때 진행을 처음으로 (2026-12-18 리뷰: 재시작해도 PILOT LOST·귀환 신호가 남아 바로 엔딩이 떴음)</summary>
-        public static void Reset() { Surveys = 0; FuelFaultSeen = ReturnAuthorized = ReturnSignalSent = PilotLost = false; P2Uplink.OpenUntil = -1f; }
+        public static void Reset() { Surveys = 0; FuelFaultSeen = ReturnAuthorized = ReturnSignalSent = PilotLost = PowerFault = PowerGuided = RouteSet = EmergencyRoute = false; P2Uplink.OpenUntil = -1f; }
     }
 }

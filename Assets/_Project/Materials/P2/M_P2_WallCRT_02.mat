@@ -24,7 +24,9 @@ Material:
   m_Shader: {fileID: 4800000, guid: 9cfbd034f05224eb998617b8b6cbd0fc, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
-  m_ValidKeywords: []
+  m_ValidKeywords:
+  - HOUSTON_NO_AFFINE
+  - HOUSTON_NO_SNAP
   m_InvalidKeywords: []
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 0
@@ -116,7 +118,9 @@ Material:
     - _Metallic: 0
     - _Mode: 0
     - _OcclusionStrength: 1
-    - _PSXNoAffine: 0
+    - _PSXDepthBias: 0
+    - _PSXNoAffine: 1
+    - _PSXNoSnap: 1
     - _Parallax: 0.02
     - _QueueOffset: 0
     - _ReceiveShadows: 1

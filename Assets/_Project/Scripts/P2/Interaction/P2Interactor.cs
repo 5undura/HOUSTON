@@ -1,4 +1,5 @@
-﻿using UnityEngine;
+﻿using System.Collections.Generic;
+using UnityEngine;
 using UnityEngine.InputSystem;
 
 namespace Houston.P2
@@ -30,6 +31,7 @@ namespace Houston.P2
 
         P2MedPodController feedbackPod;
         bool feedbackPodOriginalDebugHint;
+        bool feedbackPodOriginalPhaseHud;
         bool feedbackPodWasBusy;
 
         bool MedPodBusy => medPod && medPod.isActiveAndEnabled && medPod.IsBusy;
@@ -44,6 +46,12 @@ namespace Houston.P2
         Vector3 savedLocalPos; Quaternion savedLocalRot;
 
         public bool IsFocused => Current != null;
+        // Seat -> screen -> seat is a nested focus session. Restore the original player pose
+        // only when leaving the outer seat (or when collapse interrupts the session).
+        public float LastExitTime { get; private set; } = -9f;
+        public bool Exiting => exiting;
+        P2Focusable outer;
+        float baseFov;
         [Header("Original P2 Interaction / Shared HUD")]
         [Tooltip("Existing P2InteractionManager on P2_Player. Automatically found if empty.")]
         public P2InteractionManager legacyManager;
@@ -60,12 +68,19 @@ namespace Houston.P2
         P2InteractionManager hintManager;
         bool originalManagerDebugHint;
         bool legacyReadFocusActive;
+        bool legacyManagerSearched;
+        readonly Dictionary<GameObject, bool> originalBlueprintGuidance =
+            new Dictionary<GameObject, bool>();
+        bool blueprintGuidanceSuppressed;
 
         P2InteractionManager GetLegacyManager()
         {
-            if (!legacyManager) legacyManager = GetComponent<P2InteractionManager>();
-            // The manager is normally on the same player. Do not search repeatedly
-            // if the scene does not use the original interaction system.
+            if (!legacyManager && !legacyManagerSearched)
+            {
+                legacyManager = GetComponent<P2InteractionManager>();
+                if (!legacyManager) legacyManager = FindAnyObjectByType<P2InteractionManager>();
+                legacyManagerSearched = true;
+            }
             return legacyManager;
         }
 
@@ -91,6 +106,7 @@ namespace Houston.P2
             if (!controller) controller = GetComponent<P2FirstPersonController>();
             if (!playerCamera) playerCamera = GetComponentInChildren<Camera>(true);
             if (!medPod) medPod = FindAnyObjectByType<P2MedPodController>();
+            legacyManagerSearched = false;
             GetLegacyManager();
             BindMedPodFeedback();
         }
@@ -110,6 +126,7 @@ namespace Houston.P2
             if (!feedbackPod) return;
 
             feedbackPodOriginalDebugHint = feedbackPod.showDebugHint;
+            feedbackPodOriginalPhaseHud = feedbackPod.showPhaseHud;
             // Avoid an extra sound if this component is enabled mid-treatment.
             feedbackPodWasBusy = MedPodBusy;
         }
@@ -117,7 +134,10 @@ namespace Houston.P2
         void ReleaseMedPodFeedback()
         {
             if (feedbackPod)
+            {
                 feedbackPod.showDebugHint = feedbackPodOriginalDebugHint;
+                feedbackPod.showPhaseHud = feedbackPodOriginalPhaseHud;
+            }
 
             feedbackPod = null;
             feedbackPodWasBusy = false;
@@ -139,14 +159,14 @@ namespace Houston.P2
             }
             feedbackPodWasBusy = busy;
 
-            // Suppress only the old idle "[E / LMB]" label.
-            // During a session restore the original debug/phase HUD preference.
-            // When the P2Hud is not present, keep the original hint as a fallback.
+            // Use the common HUD for both idle and resting hints. Restore the
+            // original debug/phase HUD settings if suppression or the shared HUD is off.
             var hud = P2Hud.Instance;
-            bool suppressIdleHint = suppressLegacyMedPodPrompt &&
-                                    hud && hud.isActiveAndEnabled &&
-                                    feedbackPod.isActiveAndEnabled && !busy;
-            feedbackPod.showDebugHint = feedbackPodOriginalDebugHint && !suppressIdleHint;
+            bool suppressHint = suppressLegacyMedPodPrompt &&
+                                hud && hud.isActiveAndEnabled &&
+                                feedbackPod.isActiveAndEnabled;
+            feedbackPod.showDebugHint = feedbackPodOriginalDebugHint && !suppressHint;
+            feedbackPod.showPhaseHud = feedbackPodOriginalPhaseHud && !suppressHint;
         }
 
         bool CanShowMedPodPrompt()
@@ -272,11 +292,13 @@ namespace Houston.P2
                 if (hintManager) originalManagerDebugHint = hintManager.showDebugHint;
             }
 
-            // Only replace the old temporary OnGUI prompt if the shared HUD exists.
+            // Only replace old prompts if the shared HUD exists.
             var hud = P2Hud.Instance;
+            bool suppress = suppressLegacyInteractionPrompt && hud && hud.isActiveAndEnabled;
             if (hintManager)
-                hintManager.showDebugHint = originalManagerDebugHint &&
-                    !(suppressLegacyInteractionPrompt && hud && hud.isActiveAndEnabled);
+                hintManager.showDebugHint = originalManagerDebugHint && !suppress;
+
+            UpdateBlueprintGuidance(suppress && manager && manager.isActiveAndEnabled);
 
             // Observe the REAL accepted focus target, not a speculative ray or key press.
             // The original manager retains CurrentObject throughout its exit transition.
@@ -294,8 +316,32 @@ namespace Houston.P2
             }
         }
 
+        void UpdateBlueprintGuidance(bool suppress)
+        {
+            if (suppress == blueprintGuidanceSuppressed) return;
+            if (suppress)
+            {
+                foreach (var desk in FindObjectsByType<P2Seq01BlueprintDesk>(FindObjectsInactive.Include))
+                {
+                    if (!desk.guidanceText) continue;
+                    var go = desk.guidanceText.gameObject;
+                    if (originalBlueprintGuidance.ContainsKey(go)) continue;
+                    originalBlueprintGuidance.Add(go, go.activeSelf);
+                    go.SetActive(false);
+                }
+            }
+            else
+            {
+                foreach (var pair in originalBlueprintGuidance)
+                    if (pair.Key) pair.Key.SetActive(pair.Value);
+                originalBlueprintGuidance.Clear();
+            }
+            blueprintGuidanceSuppressed = suppress;
+        }
+
         void ReleaseLegacyFeedback()
         {
+            UpdateBlueprintGuidance(false);
             if (hintManager) hintManager.showDebugHint = originalManagerDebugHint;
             hintManager = null;
             if (legacyReadFocusActive)
@@ -342,11 +388,37 @@ namespace Houston.P2
                         hit.collider.GetComponentInParent<P2MedPodController>()) break;
                     var redirect = hit.collider.GetComponentInParent<P2FocusRedirect>();
                     var f = redirect ? redirect.target : hit.collider.GetComponentInParent<P2Focusable>();
+                    // Wall screens belonging to a seat are reached via the seat.
+                    if (f && !(f is P2Seat))
+                    {
+                        var seat = P2Seat.For(f);
+                        if (seat) f = seat;
+                    }
                     var u = f ? null : hit.collider.GetComponentInParent<P2Usable>();
                     if (f || u)
                     {
                         // 선반처럼 통째로 감싼 큰 충돌 상자 안에 있는 종이는 통과해서 고른다. 벽 너머는 막힌다
                         if (blocker && !blocker.bounds.Contains(hit.collider.bounds.center)) break;
+                        // Prefer a smaller embedded clue (e.g. a post-it on a whiteboard).
+                        if (f && !(f is P2Seat))
+                        {
+                            foreach (var h2 in hits)
+                            {
+                                if (h2.distance <= hit.distance) continue;
+                                if (h2.collider.GetComponentInParent<P2Interactable>() ||
+                                    h2.collider.GetComponentInParent<P2MedPodController>()) break;
+                                var nested = h2.collider.GetComponentInParent<P2FocusRedirect>();
+                                var f2 = nested ? nested.target : h2.collider.GetComponentInParent<P2Focusable>();
+                                if (f2 && f2 != f && !(f2 is P2Seat) &&
+                                    hit.collider.bounds.Contains(h2.collider.bounds.center) &&
+                                    h2.collider.bounds.size.sqrMagnitude < hit.collider.bounds.size.sqrMagnitude * 0.1f)
+                                {
+                                    var seat = P2Seat.For(f2);
+                                    f = seat ? seat : f2;
+                                    break;
+                                }
+                            }
+                        }
                         hoverFocus = f; hoverUse = u; break;
                     }
                     if (!blocker) blocker = hit.collider;
@@ -367,7 +439,19 @@ namespace Houston.P2
 
         public void Enter(P2Focusable f)
         {
-            if (Current != null || f == null) return;
+            if (f == null || !playerCamera || Locked || TeamCollapsed) return;
+            if (Current != null)
+            {
+                if (!(Current is P2Seat) || exiting || outer != null) return;
+                // 의자 → 화면: 플레이어 원래 자리(savedLocal·near)는 그대로 두고 의자 시점에서 출발
+                outer = Current; outer.SetFocused(false);
+                baseFov = fromFov;
+                fromPos = playerCamera.transform.position; fromRot = playerCamera.transform.rotation; fromFov = playerCamera.fieldOfView;
+                Current = f; exiting = false; t = 0f;
+                P2Sfx.Play(P2Sfx.Kind.Focus, 0.7f);
+                f.SetFocused(true);
+                return;
+            }
             Current = f; exiting = false; t = 0f;
             fromPos = playerCamera.transform.position; fromRot = playerCamera.transform.rotation; fromFov = playerCamera.fieldOfView;
             // 2026-12-12 플레이 테스트: 작은 종이는 카메라 근접 잘림 거리보다 가까워서 안 보였음 (벽·바닥이 비침) → 보는 동안만 줄임
@@ -383,11 +467,12 @@ namespace Houston.P2
         {
             if (Current == null || !playerCamera) return;
             Current.SetFocused(false);
+            if (outer) { fromFov = baseFov; outer = null; }
             playerCamera.transform.localPosition = savedLocalPos;
             playerCamera.transform.localRotation = savedLocalRot;
             playerCamera.fieldOfView = fromFov;
             playerCamera.nearClipPlane = savedNear;
-            Current = null; exiting = false; t = 0f;
+            Current = null; exiting = false; LastExitTime = Time.unscaledTime; t = 0f;
         }
 
         bool TeamCollapsed => controller && controller.CollapseActive;
@@ -407,7 +492,19 @@ namespace Houston.P2
             float k = t * t * (3f - 2f * t);
             Current.GetFocusPose(out var toPos, out var toRot);
             var parent = playerCamera.transform.parent;
-            if (exiting && parent)
+            if (exiting && outer)
+            {
+                outer.GetFocusPose(out fromPos, out fromRot);   // 화면 → 의자 시점으로
+                if (t <= 0f)
+                {
+                    playerCamera.transform.SetPositionAndRotation(fromPos, fromRot);
+                    playerCamera.fieldOfView = fromFov;
+                    Current = outer; outer = null; exiting = false; t = 1f; fromFov = baseFov;
+                    Current.SetFocused(true);
+                    return;
+                }
+            }
+            else if (exiting && parent)
             {
                 fromPos = parent.TransformPoint(savedLocalPos);   // 지금 플레이어 시점으로 되돌아간다
                 fromRot = parent.rotation * savedLocalRot;
@@ -421,7 +518,7 @@ namespace Houston.P2
                 playerCamera.transform.localRotation = savedLocalRot;
                 playerCamera.fieldOfView = fromFov;
                 playerCamera.nearClipPlane = savedNear;
-                Current = null; exiting = false;
+                Current = null; exiting = false; LastExitTime = Time.unscaledTime;
                 if (controller && !Locked) controller.SetInteractionMode(false);
             }
         }
@@ -430,7 +527,23 @@ namespace Houston.P2
         {
             var hud = P2Hud.Instance; if (!hud) return;
             if (Locked || TeamCollapsed) { hud.SetPrompt(null, null); hud.SetCrosshair(false); hud.SetHint(""); return; }
-            if (Current == null && (TeamSystemBusy || MedPodBusy)) { hud.SetPrompt(null, null); hud.SetCrosshair(false); hud.SetHint(""); return; }
+            if (Current == null && MedPodBusy)
+            {
+                hud.SetPrompt(null, null);
+                hud.SetCrosshair(false);
+                hud.SetHint(medPod.CurrentPhase == P2MedPodController.Phase.Resting ? "ESC 나가기" : "");
+                return;
+            }
+            if (Current == null && TeamSystemBusy)
+            {
+                hud.SetPrompt(null, null);
+                hud.SetCrosshair(false);
+                var manager = GetLegacyManager();
+                var current = manager ? manager.CurrentObject : null;
+                hud.SetHint(current && current.GetComponent<P2Seq01BlueprintDesk>() ?
+                    "←→ 넘기기|ESC 나가기" : "ESC 나가기");
+                return;
+            }
             if (Current == null)
             {
                 bool free = playerCamera && Cursor.lockState == CursorLockMode.Locked &&
@@ -456,6 +569,12 @@ namespace Houston.P2
                 }
                 hud.SetPrompt(key, p);
                 hud.SetHint(free ? hintOverride : "");
+            }
+            else if (Current is P2Seat seat && !exiting)
+            {
+                hud.SetCrosshair(false);
+                hud.SetPrompt("E", seat.SelectedLabel);
+                hud.SetHint(seat.FocusHint);
             }
             else
             {

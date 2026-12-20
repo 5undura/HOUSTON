@@ -20,6 +20,7 @@ namespace Houston.P2
         [Tooltip("넘겨 볼 페이지 그림. 열면 pageRenderer에 차례로 보여 준다")] public Texture[] pages;
         [Tooltip("열었을 때만 보이는 페이지 종이 (닫혀 있을 땐 숨김)")] public Renderer pageRenderer;
         [Tooltip("페이지마다 종이 모양 (가로 도면·서류철 등). 비우면 pageRenderer 모양 그대로")] public Mesh[] pageMeshes;
+        [Tooltip("페이지 이름 (안내에 같이 표시, 예: R-3). 비워도 됨")] public string[] pageLabels;
         int page;
         Renderer rend;
 
@@ -27,9 +28,10 @@ namespace Houston.P2
         public override float FocusFov => 50f;
         // 2026-12-18: 종이 전체가 보이는 거리에선 본문 글자가 화면에서 9px 남짓이라 못 읽음 → 휠(또는 클릭)로 확대, 마우스로 둘러보기
         public override string FocusHint =>
-            (IsBinder ? "←→ 넘기기 " + (page + 1) + "/" + pages.Length + "|" : "") +
+            (IsBinder ? "←→ 넘기기 " + PageLabel + (page + 1) + "/" + pages.Length + "|" : "") +
             (zoomTarget > 0f ? "휠 축소|마우스 둘러보기|ESC 나가기" : "휠 확대|ESC 나가기");
         bool IsBinder => pageRenderer && pages != null && pages.Length > 0;
+        string PageLabel => pageLabels != null && page < pageLabels.Length && !string.IsNullOrEmpty(pageLabels[page]) ? pageLabels[page] + "  " : "";
         const float ZoomIn = 0.42f;   // 확대하면 거리 42% (약 2.4배)
         float zoom, zoomTarget, focusAt;
         Vector2 pan;
@@ -60,7 +62,7 @@ namespace Houston.P2
         {
             ReadFocus.Set(focused);
             zoomTarget = 0f; pan = Vector2.zero; focusAt = Time.unscaledTime;
-            if (IsBinder) { pageRenderer.enabled = focused; if (focused) ShowPage(); }
+            if (IsBinder) { pageRenderer.enabled = focused; if (focused) { page = 0; ShowPage(); } }   // 2026-12-20 플레이테스트: 다시 열면 마지막 쪽(6/6)부터라 헷갈림 → 항상 1쪽
         }
 
         void Update()
@@ -155,7 +157,7 @@ namespace Houston.P2
                 }
             }
             float size = Mathf.Max(b.size.x, b.size.y, b.size.z);
-            float d = distance > 0f ? distance : Mathf.Max(0.16f, size * 0.5f / Mathf.Tan(FocusFov * 0.5f * Mathf.Deg2Rad) * 0.95f);
+            float d = distance > 0f ? distance : Mathf.Max(0.16f, size * 0.5f / Mathf.Tan(FocusFov * 0.5f * Mathf.Deg2Rad) * 1.1f);   // 0.95면 세로 종이 위아래가 화면 밖으로 잘렸음 (2026-12-20 플레이테스트)
             rotation = Quaternion.LookRotation(-normal, up);
             float z = zoom * zoom * (3f - 2f * zoom);
             // 확대 중엔 화면에 보이는 만큼만 남기고 종이 끝까지 둘러볼 수 있게 (보이는 반폭 = 종이 반폭 × 확대 거리 비율)
