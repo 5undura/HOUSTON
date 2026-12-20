@@ -53,7 +53,21 @@ namespace Houston.P2
 
         public void SetFlatline(bool on) { flat = on; link.text = on ? "NO SIGNAL" : "SIGNAL WEAK"; link.color = on ? Red : Green; }
         public void SetPilotLost() { pilotLost = true; link.text = "PILOT LOST"; link.color = Red; }
-        public void SetShipSystems(string p, string n, string c) { power.text = p; nav.text = n; comm.text = c; }
+        bool shipOverride;
+        public void SetShipSystems(string p, string n, string c) { shipOverride = true; power.text = p; nav.text = n; comm.text = c; }
+
+        // 관제실이 아는 만큼만 (터미널 조회·항로 계산 기준). 2026-12-20 플레이테스트: 끝까지 "--"였음
+        void UpdateShip()
+        {
+            bool fixedPower = P2Progress.PowerGuided && (P2Progress.Surveys != 0 || P2Progress.FuelFaultSeen);
+            Set(power, fixedPower || !P2Progress.PowerFault ? "OK" : P2Progress.PowerGuided ? "AUX" : "FAIL",
+                fixedPower || !P2Progress.PowerFault ? Green : P2Progress.PowerGuided ? Amber : Red);
+            Set(nav, P2Progress.ReturnAuthorized ? "RETURN" : P2Progress.EmergencyRoute ? "E-07" : P2Progress.FuelFaultSeen ? "FUEL LOW" : P2Progress.RouteSet ? "ROUTE OK" : "OFFLINE",
+                P2Progress.ReturnAuthorized || (P2Progress.RouteSet && !P2Progress.FuelFaultSeen) ? Green : P2Progress.FuelFaultSeen && !P2Progress.EmergencyRoute ? Red : Amber);
+            Set(comm, pilotLost || P2Progress.PilotLost ? "LOST" : P2Progress.ReturnAuthorized ? "UPLINK" : "WEAK",
+                pilotLost || P2Progress.PilotLost ? Red : P2Progress.ReturnAuthorized ? Green : Amber);
+        }
+        static void Set(Text t, string v, Color c) { if (t.text != v) t.text = v; t.color = c; }
 
         float Sample(float p)                       // p: 0..1 한 박동
         {
@@ -91,6 +105,7 @@ namespace Houston.P2
             wave.SetPixels32(px); wave.Apply();
 
             if (!flat && !pilotLost) { link.text = P2Uplink.IsOpen ? "UPLINK OPEN " + Mathf.CeilToInt(P2Uplink.Remaining) : "SIGNAL WEAK"; link.color = P2Uplink.IsOpen ? Amber : Green; }
+            if (!shipOverride) UpdateShip();
             int pct = Mathf.RoundToInt(lv * 100f);
             infNum.text = flat ? "--" : pct + "%";
             infNum.color = flat ? (Color)Red : lv > 0.8f ? (Color)Red : lv > 0.5f ? (Color)Amber : (Color)Green;

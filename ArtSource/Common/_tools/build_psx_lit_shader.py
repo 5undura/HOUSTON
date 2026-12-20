@@ -53,6 +53,9 @@ float4 _PSX_Vertex;
 // 클립 공간 정점을 저해상도 화면 격자에 맞춘다 (PS1은 정점 좌표가 정수 픽셀)
 float4 PSXSnap(float4 positionCS)
 {
+#if defined(HOUSTON_NO_SNAP)
+    return positionCS;   // 2026-12-20 벽·바닥·데칼·종이: 겹친 면이 따로 떨려 깜빡이던 것 막기
+#endif
     if (_PSX_Vertex.w < 0.5 || positionCS.w <= 0.0001) return positionCS;
     float2 half_grid = _PSX_Vertex.xy * 0.5;
     float2 ndc = positionCS.xy / positionCS.w;
@@ -111,6 +114,11 @@ sh = must_sub(r'(\[Toggle\(HOUSTON_NO_AFFINE\)\] _PSXNoAffine\("PSX: No Affine",
 for pass_name in ("ForwardLit", "GBuffer", "DepthOnly", "DepthNormals"):
     i = sh.index('Name "' + pass_name + '"'); j = sh.index("Cull[_Cull]", i)
     sh = sh[:j] + "Cull[_Cull]\n            Offset [_PSXDepthBias], [_PSXDepthBias]" + sh[j + len("Cull[_Cull]"):]
+# 2026-12-20 재질별 정점 스냅 끄기: 벽에 붙은 데칼·종이와 벽이 서로 다르게 떨려 깜빡였음
+sh = must_sub(r'(_PSXDepthBias\("PSX: Depth Bias \(decals on walls\)", Float\) = 0)',
+              r'\1\n        [Toggle(HOUSTON_NO_SNAP)] _PSXNoSnap("PSX: No Vertex Snap", Float) = 0', sh)
+sh = must_sub(r"(#pragma vertex (LitPassVertex|DepthOnlyVertex|DepthNormalsVertex))",
+              r"\1\n            #pragma shader_feature_local_vertex _ HOUSTON_NO_SNAP", sh, count=0)
 for f in ("PSXLitForwardPass", "PSXDepthOnlyPass", "PSXLitDepthNormalsPass"):
     if f + ".hlsl" not in sh:
         sys.exit("셰이더에 include 교체 실패: " + f)

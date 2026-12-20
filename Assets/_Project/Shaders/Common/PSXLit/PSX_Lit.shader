@@ -7,6 +7,7 @@ Shader "HOUSTON/PSX Lit"
         _WorkflowMode("WorkflowMode", Float) = 1.0
         [Toggle(HOUSTON_NO_AFFINE)] _PSXNoAffine("PSX: No Affine", Float) = 0
         _PSXDepthBias("PSX: Depth Bias (decals on walls)", Float) = 0
+        [Toggle(HOUSTON_NO_SNAP)] _PSXNoSnap("PSX: No Vertex Snap", Float) = 0
 
         [MainTexture] _BaseMap("Albedo", 2D) = "white" {}
         [MainColor] _BaseColor("Color", Color) = (1,1,1,1)
@@ -120,6 +121,7 @@ Shader "HOUSTON/PSX Lit"
             // -------------------------------------
             // Shader Stages
             #pragma vertex LitPassVertex
+            #pragma shader_feature_local_vertex _ HOUSTON_NO_SNAP
             #pragma fragment LitPassFragment
             #pragma shader_feature_local_fragment _ HOUSTON_NO_AFFINE
 
@@ -358,6 +360,7 @@ Shader "HOUSTON/PSX Lit"
             // -------------------------------------
             // Shader Stages
             #pragma vertex DepthOnlyVertex
+            #pragma shader_feature_local_vertex _ HOUSTON_NO_SNAP
             #pragma fragment DepthOnlyFragment
 
             // -------------------------------------
@@ -403,6 +406,7 @@ Shader "HOUSTON/PSX Lit"
             // -------------------------------------
             // Shader Stages
             #pragma vertex DepthNormalsVertex
+            #pragma shader_feature_local_vertex _ HOUSTON_NO_SNAP
             #pragma fragment DepthNormalsFragment
 
             // -------------------------------------

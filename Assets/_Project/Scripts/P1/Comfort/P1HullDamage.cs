@@ -735,7 +735,7 @@ namespace Houston.P1
         }
 
         // 선체가 무언가에 맞는 둔탁한 쿵 + 금속 울림
-        static AudioClip MakeBang()
+        internal static AudioClip MakeBang()
         {
             int n = (int)(Rate * 1.3f);
             var d = new float[n];

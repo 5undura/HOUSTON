@@ -10,6 +10,7 @@ namespace Houston.P1
         public float turnTime = 0.55f;                     // 시점 전환 시간(초)
         P1BasicControls controls;
         [System.NonSerialized] public Vector3 shipTilt;    // 기체가 기울어 생기는 각도 (P1ShipMotion이 매 프레임 넣음)
+        internal Vector3 impactTilt;  // 충돌 반동만 패널 고정 중에도 적용
         public float breath = 1f;                          // 숨 흔들림 세기
 
         struct Pose { public Vector3 eye; public Quaternion rotation; public float fov; }
@@ -136,16 +137,16 @@ namespace Houston.P1
             fov = Mathf.Lerp(fov, poses[target].fov, k);
 
             Place();
-            if (controls.HasFocus) return;
+            if (controls.HasFocus && impactTilt == Vector3.zero) return;
             bool calm = HoustonSettings.ReduceMotion;
 
-            float t = Time.time, b = calm ? 0f : breath;
+            float t = Time.time, b = calm || controls.HasFocus ? 0f : breath;
             float inhale = Mathf.Sin(t * 1.35f);   // 약 4.6초에 한 번
             clean = transform.rotation;
             applied = clean * Quaternion.Euler(-inhale * 0.07f * b, 0, 0)
                             * Quaternion.Euler(0, 0, (Mathf.PerlinNoise(t * 0.22f, 7f) - 0.5f) * 0.35f * b);
             applied = Quaternion.Euler(0, (Mathf.PerlinNoise(3f, t * 0.2f) - 0.5f) * 0.2f * b, 0) * applied;
-            applied *= Quaternion.Euler(shipTilt);
+            applied *= Quaternion.Euler((controls.HasFocus ? Vector3.zero : shipTilt) + impactTilt);
             transform.rotation = applied;
             applied = transform.rotation;
             added = true;

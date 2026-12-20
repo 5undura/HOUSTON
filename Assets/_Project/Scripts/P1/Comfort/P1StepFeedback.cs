@@ -77,7 +77,7 @@ namespace Houston.P1
             // 카메라: 사진·스캔·기록
             Check(ref photo, s.HasPhoto, cameraPanel, "사진");
             Check(ref scanned, s.Scanned, cameraPanel, "스캔");
-            Check(ref loggedA, s.LoggedA, cameraPanel, "행성 A 기록", true);
+            Check(ref loggedA, s.PrecisionDone, cameraPanel, "행성 A 기록", true);
             Check(ref loggedB, s.LoggedB, cameraPanel, "행성 B 기록", true);
             Check(ref sync, s.SyncArmed, system, "동기화");
             Check(ref committed, s.Committed, system, "전력 확정");
@@ -173,7 +173,7 @@ namespace Houston.P1
                 return errorScreen;   // 배선 확인 코드
             }
             Transform survey = s.HasPhoto ? scanScreen : photoScreen;   // 사진을 찍고 나면 탐사 기록 화면에 결과가 나온다
-            if (s.Stage == P1Stage.SurveyA) return s.CurrentSite >= 0 && !s.Moving ? survey : radarScreen;
+            if (s.Stage == P1Stage.SurveyA) return s.CurrentSite >= 0 && !s.Moving && !(s.AYeon && s.PrecisionDone) ? survey : radarScreen;   // 아연님: 정밀 탐사를 마치면 레이더로
             if (s.Stage == P1Stage.SurveyB) return s.LoggedB ? radarScreen : survey;
             if (s.Stage == P1Stage.EmergencyRoute) return s.Rebooted ? null : s.Waypoint2Done ? errorScreen : radarScreen;
             if (s.Stage == P1Stage.Emergency) return powerScreen;
@@ -297,7 +297,7 @@ namespace Houston.P1
             var s = mission.State;
             errorRead = s.ErrorRead; authorized = s.Authorized; powered = s.PanelPowered; wiring = s.WiringDone; wiringVerified = s.WiringVerified;
             calibrated = s.Calibrated; powerReady = s.PowerReady; knobOne = s.KnobStepOneDone; outage = s.Outage; recovery = s.Recovery;
-            scanned = s.Scanned; photo = s.HasPhoto; loggedA = s.LoggedA; loggedB = s.LoggedB; sync = s.SyncArmed; committed = s.Committed;
+            scanned = s.Scanned; photo = s.HasPhoto; loggedA = s.PrecisionDone; loggedB = s.LoggedB; sync = s.SyncArmed; committed = s.Committed;
             rebooted = s.Rebooted; atEarth = s.AtEarth; stable = s.ControlStable; stage = s.Stage;
             ready = true;
             Debug.Log($"[HOUSTON P1] 완료 알림 시험판 켜짐 (화면 문구 {lines.Count}개, 패널 {(repair ? 1 : 0) + (cameraPanel ? 1 : 0) + (system ? 1 : 0) + (nav ? 1 : 0)}/4)");

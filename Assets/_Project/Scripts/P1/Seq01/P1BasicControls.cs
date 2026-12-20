@@ -30,8 +30,15 @@ namespace Houston.P1
         private float yaw, pitch;
         private bool waitForRelease, aligned;
         private int ignoreFrame = -1;
+        private Vector2 previousPointer;
+        private bool pointerValid, recentering;
+        private const float KeyboardLookSpeed = 100f;
 
         public bool HasFocus => focused != null;
+        private bool AYeon => mission && mission.State != null && mission.State.AYeon;
+        private bool EditorLook => AYeon && Application.isEditor;
+        public string LookBinding => AYeon ? "마우스 / 방향키" : "마우스";
+        public string ReleaseBinding => AYeon ? "우클릭 / Tab" : "우클릭";
         private bool ModalOpen => mission && mission.State != null &&
             (mission.State.AwaitingApproval || mission.State.Stage == P1Stage.Ending);
         public bool CanOperate(Transform part) => focused && aligned && !waitForRelease &&
@@ -77,12 +84,64 @@ namespace Houston.P1
             SetCursor(true);
         }
 
-        private void PauseChanged(bool paused) => ignoreFrame = Time.frameCount;
-
-        private static void SetCursor(bool pointer)
+        private void PauseChanged(bool paused)
         {
-            Cursor.lockState = pointer ? CursorLockMode.None : CursorLockMode.Locked;
+            ignoreFrame = Time.frameCount;
+            pointerValid = recentering = false;
+        }
+
+        private void OnApplicationFocus(bool focused)
+        {
+            pointerValid = recentering = false;
+        }
+
+        private void SetCursor(bool pointer)
+        {
+            // 에디터의 Locked 모드는 커서 좌표를 중앙에 고정해 위치 기반 입력까지 차단한다.
+            Cursor.lockState = pointer ? CursorLockMode.None :
+                EditorLook ? CursorLockMode.Confined : CursorLockMode.Locked;
             Cursor.visible = pointer;
+            pointerValid = recentering = false;
+        }
+
+        private Vector2 ReadLook(Mouse mouse)
+        {
+            if (mouse == null) return Vector2.zero;
+            Vector2 motion = mouse.delta.ReadValue();
+            if (!EditorLook) return motion;
+
+            Vector2 position = mouse.position.ReadValue();
+            var rect = pilot.pixelRect;
+            // 에디터나 원격 입력에서 delta가 비어도 위치가 바뀌면 회전한다.
+            // 실제 이동량과 위치 차를 동시에 더하지 않는다.
+            if (recentering)
+            {
+                // 화면 가장자리에서 중앙으로 보낸 이동은 시점에 반영하지 않는다.
+                recentering = false;
+                motion = Vector2.zero;
+            }
+            else if (pointerValid && motion == Vector2.zero)
+                motion = position - previousPointer;
+            previousPointer = position;
+            pointerValid = true;
+
+            if (mouse.native && rect.width > 64 && rect.height > 64 && rect.Contains(position) &&
+                (position.x < rect.xMin + 10 || position.x >= rect.xMax - 10 ||
+                 position.y < rect.yMin + 10 || position.y >= rect.yMax - 10))
+            {
+                mouse.WarpCursorPosition(rect.center);
+                recentering = true;
+            }
+            return motion;
+        }
+
+        private static Vector2 ArrowLook(Keyboard keyboard)
+        {
+            if (keyboard == null) return Vector2.zero;
+            var axis = new Vector2(
+                keyboard.rightArrowKey.ReadValue() - keyboard.leftArrowKey.ReadValue(),
+                keyboard.upArrowKey.ReadValue() - keyboard.downArrowKey.ReadValue());
+            return axis.normalized * (KeyboardLookSpeed * Time.unscaledDeltaTime);
         }
 
         private void ReadAngles()
@@ -120,27 +179,37 @@ namespace Houston.P1
             if (HasFocus && aligned) transform.rotation = focused.View.rotation;
             if (!Application.isFocused) return;
             var mouse = Mouse.current;
-            if (mouse == null) return;
-            bool click = mouse.leftButton.wasPressedThisFrame;
+            var keyboard = Keyboard.current;
+            bool release = AYeon && keyboard != null && keyboard.tabKey.wasPressedThisFrame;
+            if (HasFocus && (release || (mouse != null && mouse.rightButton.wasPressedThisFrame)))
+            {
+                LeavePanel();
+                return;
+            }
+            if (mouse == null && (!AYeon || HasFocus)) return;
+            bool click = mouse != null && mouse.leftButton.wasPressedThisFrame;
             if (HasFocus)
             {
-                if (mouse.rightButton.wasPressedThisFrame) { LeavePanel(); return; }
                 if (!mouse.leftButton.isPressed) waitForRelease = false;
                 if (!waitForRelease && aligned && click) PressAt(mouse.position.ReadValue());
                 return;
             }
 
-            if (Cursor.lockState != CursorLockMode.Locked)
+            if (!AYeon && Cursor.lockState != CursorLockMode.Locked)
             {
                 if (click) SetCursor(false);
                 return;
             }
-            Vector2 delta = mouse.delta.ReadValue() * (degreesPerPixel * HoustonSettings.MouseScale);
+            if (AYeon && (Cursor.visible || (EditorLook && Cursor.lockState == CursorLockMode.Locked)))
+                SetCursor(false);
+
+            Vector2 delta = ReadLook(mouse) * (degreesPerPixel * HoustonSettings.MouseScale);
+            if (AYeon) delta += ArrowLook(keyboard);
             yaw = Mathf.Repeat(yaw + delta.x, 360f);
             pitch = Mathf.Clamp(pitch - delta.y, -pitchLimit, pitchLimit);
             transform.rotation = Quaternion.Euler(pitch, yaw, 0f);
             aimed = AimedPanel();
-            if (click || (Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame))
+            if (click || (keyboard != null && keyboard.eKey.wasPressedThisFrame))
                 FocusAimedPanel();
         }
 
@@ -174,6 +243,7 @@ namespace Houston.P1
         public void LeavePanel()
         {
             if (!HasFocus) return;
+            if (AYeon && mission.State.GoHeld) mission.StopGo();
             if (EventSystem.current) EventSystem.current.SetSelectedGameObject(null);
             focused = aimed = null;
             ReadAngles();

@@ -34,6 +34,7 @@ namespace Houston.P1
         private int selectedWire;
         private P1Ending shownEnding;
         private string pcPage = "STATUS";
+        private P1NotionFlight input;
 
         private void Awake()
         {
@@ -56,11 +57,28 @@ namespace Houston.P1
 
         private void OnDisable()
         {
+            State?.ReleaseGo();
             if (codeInput != null) codeInput.onSubmit.RemoveListener(SubmitText);
+        }
+
+        private void OnApplicationFocus(bool focused)
+        {
+            if (!focused && State != null && State.GoHeld) StopGo();
+        }
+
+        public void StopGo()
+        {
+            State.ReleaseGo();
+            Refresh();
         }
 
         private void Update()
         {
+            if (State.GoHeld)
+            {
+                if (!input) input = GetComponent<P1NotionFlight>();
+                if (HoustonPauseMenu.Paused || !input || !input.HoldingGo) StopGo();
+            }
             if (HoustonPauseMenu.Paused) return;
             // The old event is private. Observing its public result also handles a late-enabled mission.
             if (State.Stage == P1Stage.Location && location != null && location.HasConfirmedPosition)
@@ -216,6 +234,7 @@ namespace Houston.P1
                 if (State.AYeon && !codeInput.interactable) ClearInput();
             }
             Changed?.Invoke();
+            if (State.Ending == P1Ending.None && State.AYeon) shownEnding = P1Ending.None;
             if (State.Ending == P1Ending.None || State.Ending == shownEnding) return;
             shownEnding = State.Ending;
             switch (shownEnding)

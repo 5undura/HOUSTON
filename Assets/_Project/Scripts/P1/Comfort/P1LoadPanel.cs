@@ -166,8 +166,6 @@ namespace Houston.P1
             string Terminal(int i) => s.Wire(i) == 0 ? "-" : s.Wire(i).ToString();
             string state = s.Message switch
             {
-                "WIRE ORDER ERROR" => "전선 순서 오류",
-                "TERMINAL ERROR" => "단자 번호 오류",
                 "COMPLETE WIRING FIRST" => "배선 미완료",
                 _ => "R-3 배선 정비"
             };

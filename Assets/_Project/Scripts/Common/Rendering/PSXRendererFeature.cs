@@ -98,7 +98,7 @@ public class PSXRendererFeature : ScriptableRendererFeature
             m_Material.SetVector(ParamsId, new Vector4((1 << v.colorBits.value) - 1, v.dither.value,
                 v.fog.value ? 1f : 0f, v.pixelate.value ? 1f : 0f));
             m_Material.SetColor(FogColorId, v.fogColor.value);
-            m_Material.SetVector(FogId, new Vector4(v.fogStart.value, v.fogEnd.value, v.fogMax.value, 0f));
+            m_Material.SetVector(FogId, new Vector4(v.fogStart.value, v.fogEnd.value, v.fogMax.value, v.smoothPixels.value ? 1f : 0f));
 
             var desc = renderGraph.GetTextureDesc(res.activeColorTexture);
             desc.name = "_PSXSource";

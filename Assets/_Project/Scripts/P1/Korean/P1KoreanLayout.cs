@@ -166,52 +166,59 @@ namespace Houston.P1
         // 세로 화면에는 페이지 전환 없이 구역, 측정값, 코드, 조작 안내를 한 번에 표시한다.
         public static string Survey(P1MissionState s)
         {
-            string Row(string label, string value) =>
-                $"<color=#8AC6A7>{label}</color><pos=47%>{Value(value)}";
+            string Row(string label, string value) => $"<color=#8AC6A7>{label}</color><pos=47%>{Value(value)}";
             string Value(string v) => string.IsNullOrWhiteSpace(v) || v == "[DATA PENDING]" ? "--" : v;
             string Header(string text) => $"<color=#CEFFD5>{text}</color>\n";
             string Status(string text) => $"<color=#FFD389>{text}</color>";
             string Surface(string v) => v switch
             {
-                "CRATERS" => "분화구", "FLAT PLAIN" => "평원", "FISSURES" => "균열 지대",
-                "UNKNOWN" => "미확인", _ => v
+                "CRATERS" => "\uBD84\uD654\uAD6C", "FLAT PLAIN" => "\uD3C9\uC6D0", "FISSURES" => "\uADE0\uC5F4 \uC9C0\uB300",
+                "UNKNOWN" => "\uBBF8\uD655\uC778", _ => v
             };
 
             bool planetA = s.Stage == P1Stage.SurveyA || (s.Stage == P1Stage.CourseCorrection && s.LoggedA);
             bool planetB = s.Stage == P1Stage.SurveyB;
             if (!planetA && !planetB)
-                return string.Join("\n", Header("탐사 기록"),
-                    Row("행성 A", s.RecordedCodeA), Row("행성 B", s.RecordedCodeB),
-                    "", Status(s.LoggedB ? "탐사 완료" : "스캔 대기"));
+                return string.Join("\n", Header("\uD0D0\uC0AC \uAE30\uB85D"),
+                    Row("\uD589\uC131 A", s.RecordedCodeA), Row("\uD589\uC131 B", s.RecordedCodeB),
+                    "", Status(s.LoggedB ? "\uD0D0\uC0AC \uC644\uB8CC" : "\uC2A4\uCE94 \uB300\uAE30"));
 
-            var a = planetA ? s.RecordedSite : null;
-            var b = planetB ? s.RecordedB : null;
-            bool done = planetA ? s.LoggedA : s.LoggedB;
-            string sector = planetA ? (a ?? s.Site(s.CurrentSite))?.sector : s.Position;
+            bool done = planetA ? s.PrecisionDone : s.LoggedB;
+            var a = planetA && done ? s.RecordedSite : null;
+            var b = planetB && done ? s.RecordedB : null;
+            string sector = planetA ? (a ?? s.Site(s.CurrentSite))?.sector ?? s.Position : s.Position;
+
+            // Keep all measured values hidden until precision scan completion.
+            if (!done)
+            {
+                string status = s.Moving || (planetA && s.CurrentSite < 0) ? "\uD0D0\uC0AC\uAD6C\uC5ED\uC73C\uB85C \uC774\uB3D9" :
+                    s.PrecisionHold > 0 ? $"\uC815\uBC00 \uC2A4\uCE94 \uC911\n{Math.Floor(s.PrecisionHold):0} / {s.ScanSeconds:0}\uCD08" :
+                    !s.HasPhoto ? "\uCD2C\uC601 \uB300\uAE30" : "\uC815\uBC00 \uC2A4\uCE94\nSCAN 10\uCD08 \uC720\uC9C0";
+                return string.Join("\n", Header(planetA ? "\uD589\uC131 A" : "\uD589\uC131 B"),
+                    Row("\uAD6C\uC5ED", sector), "", Status(status));
+            }
+
             var rows = new List<string>
             {
-                Header(planetA ? "행성 A" : "행성 B"),
-                Row("구역", sector),
-                Row("중력", planetA ? a?.gravity : b == null ? null : FormattableString.Invariant($"{b.gravity:0.00} G")),
-                Row("온도", planetA ? a?.temperature : b == null ? null : b.temperature + " C")
+                Header(planetA ? "\uD589\uC131 A" : "\uD589\uC131 B"),
+                Row("\uAD6C\uC5ED", sector),
+                Row("\uC911\uB825", planetA ? a?.gravity : b == null ? null : FormattableString.Invariant($"{b.gravity:0.00} G")),
+                Row("\uC628\uB3C4", planetA ? a?.temperature : b == null ? null : b.temperature + " C")
             };
             if (planetA)
             {
                 string radiation = a?.radiation;
-                rows.Add(Row("방사선", radiation == "LOW" ? "낮음" : radiation == "HIGH" ? "높음" : radiation));
-                rows.Add(Row("지표", Surface(a?.surface)));
+                rows.Add(Row("\uBC29\uC0AC\uC120", radiation == "LOW" ? "\uB0AE\uC74C" : radiation == "HIGH" ? "\uB192\uC74C" : radiation));
+                rows.Add(Row("\uC9C0\uD45C", Surface(a?.surface)));
+                rows.Add(Row("\uCF54\uB4DC", s.RecordedCodeA));
             }
-            else rows.Add(Row("기압", b == null ? null : FormattableString.Invariant($"{b.pressure:0.00} atm")));
-            rows.Add(Row("코드", planetA ? s.RecordedCodeA : s.RecordedCodeB));
+            else
+            {
+                rows.Add(Row("\uBC29\uC0AC\uC120", b?.radiation == "LOW" ? "\uB0AE\uC74C" : b?.radiation));
+                rows.Add(Row("\uCF54\uB4DC", s.RecordedCodeB));
+            }
             rows.Add("");
-            if (done) rows.Add(Status("스캔 완료") + "\n관제에 전달");
-            else if (s.Moving || (planetA && s.CurrentSite < 0)) rows.Add(Status("탐사 지점 이동"));
-            else if (s.PrecisionHold > 0)
-                rows.Add(Status("정밀 스캔 중") + $"\n{Math.Floor(s.PrecisionHold):0} / {s.ScanSeconds:0} s");
-            else if (!s.HasPhoto) rows.Add(Status("촬영 대기"));
-            else if (s.Message == "PRECISION SCAN FAILED - SITE NOT SUITABLE") rows.Add(Status("부적합 지점"));
-            else if (planetA && a == null) rows.Add(Status("SCAN 누르기"));
-            else rows.Add(Status("정밀 스캔") + $"\nSCAN {s.ScanSeconds:0}초 유지");
+            rows.Add(Status("\uC2A4\uCE94 \uC644\uB8CC") + "\n\uAD00\uC81C\uC5D0 \uC804\uB2EC");
             return string.Join("\n", rows);
         }
 

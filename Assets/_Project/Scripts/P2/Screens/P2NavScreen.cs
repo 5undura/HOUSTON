@@ -112,7 +112,7 @@ namespace Houston.P2
                 }
                 if (Debug.isDebugBuild && kb.f9Key.wasPressedThisFrame && Current == Mode.Route) TriggerCollisionAlert();
             }
-            if (Focused && (int)(Time.unscaledTime * 2f) % 2 != blinkPhase) { blinkPhase ^= 1; Refresh(); }
+            if ((int)(Time.unscaledTime * 2f) % 2 != blinkPhase) { blinkPhase ^= 1; Refresh(); }
         }
 
         void SubmitCoordinate()
@@ -207,6 +207,12 @@ namespace Houston.P2
         void SetMode(Mode m)
         {
             Current = m;
+            if (Application.isPlaying && m == Mode.Route)
+            {
+                bool changed = phase == 2 ? !P2Progress.EmergencyRoute : !P2Progress.RouteSet;
+                if (phase == 2) P2Progress.EmergencyRoute = true; else P2Progress.RouteSet = true;
+                if (changed) P2Progress.Notify();
+            }
             if (Application.isPlaying && Focused) P2Sfx.Play(m == Mode.Alert ? P2Sfx.Kind.Error : P2Sfx.Kind.Enter, 0.6f);
             bg.texture = m == Mode.Input ? (phase == 2 && codesFrame ? codesFrame : inputFrame) : m == Mode.Route ? (phase == 0 && asteroidFrame ? asteroidFrame : routeFrame) : alertFrame;
             message.text = "";
@@ -216,7 +222,7 @@ namespace Houston.P2
         void Refresh()
         {
             if (!bg) return;
-            bool cursor = Focused && blinkPhase == 0;
+            bool cursor = blinkPhase == 0;   // 2026-12-20 앉기 전에도 깜빡여야 살아 있는 화면으로 보임
             inputText.text = Current == Mode.Input ? input + (cursor ? "_" : "") : "";
             routeText.text = "";
             alertText.text = "";
