@@ -29,6 +29,17 @@ namespace Houston.P1
         P1BasicControls controls;
         bool controlsWereOn, started, finished, startledAgain, sawIntro;
 
+        // 임무 문서(매뉴얼 종이): 아연님이 넣은 그림을 시작 문구 뒤, 깨어나기 전에 한 번 보여 준다 (원래 HoustonIntro에 있던 것과 같은 모습)
+        const string BriefingPath = "P1/Briefing/HOUSTON_MissionBriefing";
+        const float PaperAspect = 1086f / 1448f;
+        bool briefingShown, briefingOpen;
+        Canvas briefingCanvas;
+        Sprite briefingSprite;
+        HoustonPauseMenu briefingMenu;
+        System.Func<bool> menuBefore;
+        CursorLockMode cursorLock0; bool cursorVisible0;
+        internal bool BriefingOpen => briefingOpen;
+
         // 시작 문구(HoustonIntro, 팀원 코드)는 읽기만 한다: 글이 끝나 검은 화면이 걷히기 시작하면 바로 깨어나기를 시작한다
         static readonly System.Reflection.FieldInfo IntroLeaving = typeof(HoustonIntro).GetField("leaving", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
         static readonly System.Reflection.FieldInfo IntroLeft = typeof(HoustonIntro).GetField("left", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
@@ -113,7 +124,7 @@ namespace Houston.P1
         {
             started = true; t = 0f;
             controls = FindAnyObjectByType<P1BasicControls>();
-            controlsWereOn = controls && controls.enabled;
+            controlsWereOn |= controls && controls.enabled;   // 임무 문서가 이미 꺼 두었으면 그 기록을 이어받는다
             if (controls) controls.enabled = false;   // 깨어나는 동안 둘러보기·클릭을 막는다 (제목 화면도 같은 방법을 쓴다)
             if (hull) hull.Startle();                  // 숨이 가빠진다
             Debug.Log("[HOUSTON P1] 깨어나기 연출 시작");
@@ -142,6 +153,14 @@ namespace Houston.P1
                     if (!IntroFading(intro)) return;
                 }
                 else if (!sawIntro && FindAnyObjectByType<P1TitleCard>()) { SetCover(0f, 0f); return; }   // 제목 화면만 있을 때는 그것이 보이게 비켜 둔다
+                if (sawIntro && !briefingShown) { SetCover(1f, 1f); OpenBriefing(); }   // 시작 문구 뒤 검은 화면 위에 임무 문서
+                if (briefingOpen)
+                {
+                    SetCover(1f, 1f);
+                    var kb = Keyboard.current;
+                    if (kb != null && kb.escapeKey.wasPressedThisFrame) CloseBriefing();
+                    if (briefingOpen) return;
+                }
                 Begin();
             }
             if (controls && controls.enabled) { controls.enabled = false; controlsWereOn = true; }   // 제목 화면이 도중에 조작을 다시 켜도 깨어나는 동안은 막는다
@@ -149,6 +168,53 @@ namespace Houston.P1
             if (hull && !startledAgain && t > 3.5f) { startledAgain = true; hull.Startle(); }   // 일어날 때까지 숨이 계속 가쁘다
             SetCover(BlackCurve(t), LidCurve(t));
             if (t >= Total) Finish();
+        }
+
+        void OpenBriefing()
+        {
+            briefingShown = true;
+            var tex = Resources.Load<Texture2D>(BriefingPath);
+            if (!tex) return;
+            briefingOpen = true;
+            controls = FindAnyObjectByType<P1BasicControls>();
+            if (controls && controls.enabled) { controls.enabled = false; controlsWereOn = true; }
+            cursorLock0 = Cursor.lockState; cursorVisible0 = Cursor.visible;
+            Cursor.lockState = CursorLockMode.None; Cursor.visible = true;
+            briefingMenu = FindAnyObjectByType<HoustonPauseMenu>();
+            if (briefingMenu) { menuBefore = briefingMenu.CanOpen; briefingMenu.CanOpen = () => false; }   // 문서가 떠 있는 동안 ESC는 문서 닫기
+
+            HoustonUI.EnsureEventSystem();
+            briefingCanvas = HoustonUI.Canvas("P1_MissionBriefing_UI", 190, transform);   // 시작 문구(180) 위, 일시정지(200) 아래
+            var root = briefingCanvas.transform;
+            HoustonUI.Fill(root, new Color(0f, 0f, 0f, 0.88f));
+            var go = new GameObject("MissionBriefingImage", typeof(RectTransform), typeof(Image));
+            go.transform.SetParent(root, false);
+            var rt = (RectTransform)go.transform;
+            rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one; rt.offsetMin = rt.offsetMax = Vector2.zero;
+            briefingSprite = Sprite.Create(tex, new Rect(0f, 0f, tex.width, tex.height), new Vector2(.5f, .5f));
+            var img = go.GetComponent<Image>(); img.sprite = briefingSprite; img.raycastTarget = false;
+            // 원본 그림은 1086x1448 세로 종이인데 가져오기 설정 때문에 1024x1024로 눌려 들어온다. 원래 비율로 되돌려 보여 준다
+            var fit = go.AddComponent<AspectRatioFitter>();
+            fit.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
+            fit.aspectRatio = tex.width == tex.height ? PaperAspect : (float)tex.width / tex.height;
+            HoustonUI.Button(root, "\uBB38\uC11C \uB2EB\uAE30  [X]", new Vector2(470f, -300f), new Vector2(220f, 58f), 20, CloseBriefing);
+            Debug.Log("[HOUSTON P1] 임무 문서 열림");
+        }
+
+        internal void CloseBriefing()
+        {
+            if (!briefingOpen) return;
+            briefingOpen = false;
+            if (briefingCanvas) Destroy(briefingCanvas.gameObject);
+            if (briefingSprite) Destroy(briefingSprite);
+            if (briefingMenu) briefingMenu.CanOpen = menuBefore;
+            Cursor.lockState = cursorLock0; Cursor.visible = cursorVisible0;
+            Debug.Log("[HOUSTON P1] 임무 문서 닫힘");
+        }
+
+        void OnDestroy()
+        {
+            if (briefingOpen) CloseBriefing();
         }
 
         static bool IntroFading(HoustonIntro intro)
