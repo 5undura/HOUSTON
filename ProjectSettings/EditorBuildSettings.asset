@@ -17,5 +17,14 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/_Project/Scenes/P2_ControlRoom.unity
     guid: 6ff25a3fcf7944465a0b0a96a76677db
+  - enabled: 1
+    path: Assets/_Project/Ending/Scenes/Ending_P1.unity
+    guid: 3b5bb3c7e7004f4459d94ebbceff96e9
+  - enabled: 1
+    path: Assets/_Project/Ending/Scenes/Ending_P2.unity
+    guid: 3a18b692f47d15c4f93254befaf22152
+  - enabled: 1
+    path: Assets/_Project/Ending/Scenes/Ending_Credits.unity
+    guid: a4bd54ce6b2bc6a409e4cd7fd0e52107
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}

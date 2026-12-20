@@ -14,27 +14,32 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Houston.P1.P1MissionProfile
   settings:
     useAYeonRules: 1
+    navigationSpeed: 150
+    precisionSite: 1
+    surveyCode: A4402
     planetASites:
     - label: 01 CRATERS
-      column: 5
+      column: 3
       row: 5
       sector: A-01
+      observationCode: A44203
       gravity: 0.94 G
       temperature: 12 C
       radiation: HIGH
       surface: CRATERS
     - label: 02 FLAT PLAIN
-      column: 6
-      row: 4
+      column: 3
+      row: 8
       sector: A-02
       gravity: 0.94 G
       temperature: 12 C
       radiation: LOW
       surface: FLAT PLAIN
     - label: 03 FISSURES
-      column: 5
-      row: 3
+      column: 3
+      row: 7
       sector: A-03
+      observationCode: A44201
       gravity: 0.94 G
       temperature: 12 C
       radiation: LOW
@@ -54,6 +59,7 @@ MonoBehaviour:
       gravity: 1.24
       temperature: -12
       pressure: 1.1
+      radiation: LOW
     visitKe447d: 0
     approachKms: 12
     shiftUpperBeltRock: 0

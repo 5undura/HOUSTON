@@ -17,6 +17,19 @@ namespace Houston.P1
         Camera cam;
         P1BasicControls controls;
         Collider scanCollider;
+        Transform goButton;
+
+        // 누를 때만 기존 3D 레이캐스트로 버튼을 선택한다. 이후 포인터가 흔들려도 해제를 놓치지 않는다.
+        public bool HoldingGo
+        {
+            get
+            {
+                var mouse = Mouse.current;
+                return Application.isFocused && isActiveAndEnabled && mouse != null &&
+                    mouse.leftButton.isPressed && !mouse.leftButton.wasReleasedThisFrame &&
+                    !mouse.rightButton.wasPressedThisFrame && controls && controls.CanOperate(goButton);
+            }
+        }
 
         public static void Attach(P1Mission m)
         {
@@ -46,6 +59,7 @@ namespace Houston.P1
             if (!north || !east || !west || GameObject.Find("P1_NavConsole_01/Button_Move")) return;
             var move = Instantiate(north, north.transform.parent);
             move.name = "Button_Move";
+            goButton = move.transform;
             move.transform.localPosition = new Vector3(north.transform.localPosition.x,
                 (east.transform.localPosition.y + west.transform.localPosition.y) * .5f,
                 (east.transform.localPosition.z + west.transform.localPosition.z) * .5f);

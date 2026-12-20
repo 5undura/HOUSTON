@@ -10,7 +10,7 @@ namespace Houston.P1
     /// <summary>
     /// 엔딩 화면이 뜬 뒤 돌아갈 길을 준다: 비상 귀환부터 다시 / 처음부터 / 시작 화면으로.
     /// 엔딩 화면 자체는 P1WorldScreens가 그리고, 여기서는 그 위에 버튼만 얹는다.
-    /// "비상 귀환부터"는 귀환 중에 실패했을 때만 나온다.
+    /// Test_AYeon에서는 충돌한 구간에 따라 재시작 지점을 표시한다.
     /// </summary>
     public sealed class P1EndingMenu : MonoBehaviour
     {
@@ -60,7 +60,7 @@ namespace Houston.P1
             if (s.Ending == P1Ending.Returned)
             {
                 var home = GetComponent<P1Homecoming>();
-                if (!home || !home.CreditsVisible) return;
+                if (!home || !home.EndingComplete) return;
             }
             since += Time.deltaTime;
             if (since < Delay) return;
@@ -68,6 +68,9 @@ namespace Houston.P1
             if (!group.gameObject.activeSelf)
             {
                 group.alpha = 0f;
+                if (s.AYeon)
+                    retry.transform.Find("Label").GetComponent<TMP_Text>().text =
+                        s.CanRetryImpact ? s.ImpactRetryLabel : "비상 귀환부터 다시";
                 retry.SetActive(CanRetry(s));
                 group.gameObject.SetActive(true);
             }
@@ -77,7 +80,7 @@ namespace Houston.P1
         }
 
         // 확정안: 비상 귀환(SEQ08) 중 실패하면 F-5에서 다시. 예전 전력 퍼즐(Emergency)도 그대로 지원
-        bool CanRetry(P1MissionState s) => (last == P1Stage.Emergency || last == P1Stage.EmergencyRoute) &&
+        bool CanRetry(P1MissionState s) => (s.CanRetryImpact || last == P1Stage.Emergency || last == P1Stage.EmergencyRoute) &&
             s.Ending != P1Ending.Returned && ShownEnding != null && Loads != null;
 
         void Build()
@@ -90,7 +93,7 @@ namespace Houston.P1
             layout.spacing = 24f; layout.childAlignment = TextAnchor.MiddleCenter;
             layout.childControlWidth = layout.childControlHeight = false; layout.childForceExpandWidth = layout.childForceExpandHeight = false;
             retry = Button(row, "비상 귀환부터 다시", Retry);
-            Button(row, "처음부터", () => SceneManager.LoadScene(mission.gameObject.scene.name));
+            Button(row, "처음부터", RestartScene);
             Button(row, "시작 화면으로", () => SceneManager.LoadScene("Boot"));
             canvas.gameObject.SetActive(false);
         }
@@ -109,13 +112,36 @@ namespace Houston.P1
             return b.gameObject;
         }
 
-        // 귀환 분사가 막 시작된 상태로 되돌린다
+        void RestartScene()
+        {
+            var scene = mission.gameObject.scene;
+#if UNITY_EDITOR
+            // 테스트 씬은 빌드 목록에 없어도 에디터에서 처음부터 실행할 수 있다.
+            if (mission.State.AYeon && !Application.CanStreamedLevelBeLoaded(scene.path))
+            {
+                UnityEditor.SceneManagement.EditorSceneManager.LoadSceneInPlayMode(
+                    scene.path, new LoadSceneParameters(LoadSceneMode.Single));
+                return;
+            }
+#endif
+            SceneManager.LoadScene(scene.name);
+        }
+
         void Retry()
         {
             var s = mission.State;
-            if (last == P1Stage.EmergencyRoute)
+            if (s.CanRetryImpact || last == P1Stage.EmergencyRoute)
             {
-                s.RetryEmergencyRoute();
+                if (s.CanRetryImpact)
+                {
+                    s.RetryImpact();
+                    last = s.Stage;
+                    since = 0f;
+                    group.gameObject.SetActive(false);
+                    var pilot = Camera.main ? Camera.main.GetComponent<P1BasicControls>() : null;
+                    if (pilot) pilot.FocusAimedPanel();
+                }
+                else s.RetryEmergencyRoute();
                 foreach (var w in FindObjectsByType<P1WorldScreens>(FindObjectsInactive.Include)) ShownEnding.SetValue(w, P1Ending.None);
                 mission.CheckStatus();
                 return;

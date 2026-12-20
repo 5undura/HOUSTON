@@ -149,10 +149,14 @@ namespace Houston.P1
             var line = HoustonUI.Rect(c, "HelpLine", Vector2.one * 0.5f, Vector2.one * 0.5f, new Vector2(-320f, -110f), new Vector2(320f, -108f));
             var li = line.gameObject.AddComponent<Image>(); li.color = HoustonUI.PhosphorDim; li.raycastTarget = false;
             Text(Row(c, "HelpTitle", -132f, -320f, 320f), "조작 방법", 22f, TextAlignmentOptions.Center, HoustonUI.Phosphor);
+            var controls = GetComponent<P1BasicControls>();
             for (int i = 0; i < Help.GetLength(0); i++)
             {
                 float y = -164f - i * 26f;
-                Text(Row(c, "HelpKey", y, -290f, -150f), Help[i, 0], 20f, TextAlignmentOptions.MidlineLeft, HoustonUI.Phosphor);
+                string key = Help[i, 0];
+                if (controls && key == "마우스") key = controls.LookBinding;
+                if (controls && key == "우클릭") key = controls.ReleaseBinding;
+                Text(Row(c, "HelpKey", y, -290f, -150f), key, 20f, TextAlignmentOptions.MidlineLeft, HoustonUI.Phosphor);
                 Text(Row(c, "HelpText", y, -135f, 340f), Help[i, 1], 20f, TextAlignmentOptions.MidlineLeft, new Color(0.62f, 1f, 0.7f, 0.8f));
             }
         }

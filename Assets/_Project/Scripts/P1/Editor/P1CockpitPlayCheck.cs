@@ -46,7 +46,7 @@ namespace Houston.P1.EditorTests
             if (!Application.isBatchMode && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
             SessionState.SetString(Active + ".scene", path);
             EditorSceneManager.OpenScene(path);
-            step=moves=run=stationIndex=0;
+            step=moves=run=stationIndex=testedStep=hits=0;
             deadline=0;
             SessionState.SetBool(Active,true);
             EditorApplication.EnterPlaymode();
@@ -197,7 +197,90 @@ namespace Houston.P1.EditorTests
         static readonly List<string> visited=new List<string>();
         static string Btn(char d)=>d=='N'?"Button_N":d=='E'?"Button_E":d=='S'?"Button_S":"Button_W";
         static P1Direction Dir(char d)=>d=='N'?P1Direction.North:d=='E'?P1Direction.East:d=='S'?P1Direction.South:P1Direction.West;
-        // 방향 문자열대로 한 칸씩 (방향 버튼은 머리만 돌리고 MOVE로 전진). 다 가면 true
+        static float Speed => AssetDatabase.LoadAssetAtPath<P1MissionProfile>("Assets/_Project/Data/P1/P1_AYeon.asset").settings.navigationSpeed;
+
+        static void CheckWireOrders()
+        {
+            int[] targets = {2,3,1,5};
+            int count = 0;
+            for (int a=0;a<4;a++)
+            for (int b=0;b<4;b++)
+            for (int c=0;c<4;c++)
+            {
+                if (a==b || b==c || a==c) continue;
+                var state = new P1MissionState(new P1Scenario { useAYeonRules=true });
+                state.Begin("B-2");
+                state.SubmitCode("3");
+                state.PressPanelPower();
+                foreach (int i in new[]{a,b,c,6-a-b-c})
+                {
+                    state.OperateWire(i,targets[i]);
+                    Check(state.Wire(i)==targets[i],"wire blocked "+i);
+                }
+                Check(state.WiringDone && !state.CircuitReady,"wire order "+count);
+                count++;
+            }
+            Debug.Log("P1 free wiring passed: "+count+" orders");
+        }
+
+        static void CheckObservation(P1MissionState s, string sector, string coordinate, string code, bool primary)
+        {
+            var screens=Object.FindAnyObjectByType<P1WorldScreens>();
+            var text=(TMP_Text)typeof(P1WorldScreens).GetField("scan",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(screens);
+            Check(s.PrecisionDone && s.LoggedA==primary && s.Position==coordinate && s.SurveyLog.Contains("SECTOR : "+sector) && s.SurveyLog.Contains("ID CODE : "+code),
+                "observation "+sector+" at "+coordinate);
+            Check(text.text.Contains(sector) && text.text.Contains(code) && text.text.Contains("\uC2A4\uCE94 \uC644\uB8CC")
+                && text.text.Contains("\uAD00\uC81C\uC5D0 \uC804\uB2EC") && !text.text.Contains("\uC801\uD569") && !text.text.Contains("\uC2E4\uD328")
+                && s.Message=="PRECISION SCAN COMPLETE - RELAY ID CODE TO CONTROL", "camera screen "+text.text);
+            Debug.Log("P1 observation passed: "+sector+" / "+code);
+        }
+
+        static string SurveyScreenText()
+        {
+            var screens=Object.FindAnyObjectByType<P1WorldScreens>();
+            return ((TMP_Text)typeof(P1WorldScreens).GetField("scan",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(screens)).text;
+        }
+
+        static void CheckPhotoOnly(P1MissionState s, string sector)
+        {
+            var screens=Object.FindAnyObjectByType<P1WorldScreens>();
+            var text=(TMP_Text)typeof(P1WorldScreens).GetField("scan",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(screens);
+            string screen=text.text;
+            Check(screen.Contains(sector) && screen.Contains("\uAD6C\uC5ED") &&
+                !screen.Contains("\uC911\uB825") && !screen.Contains("\uC628\uB3C4") &&
+                !screen.Contains("\uBC29\uC0AC\uC120") && !screen.Contains("\uC9C0\uD45C") && !screen.Contains("\uCF54\uB4DC"),
+                "photo-only monitor "+sector+": "+screen);
+            Check(!s.SurveyLog.Contains("GRAVITY :") && !s.SurveyLog.Contains("ID CODE :"),
+                "photo-only log "+sector+": "+s.SurveyLog);
+        }
+
+        static void CheckNavigation(P1MissionState s)
+        {
+            int blocked=0;
+            for (int x=1;x<=10;x++)
+                for (int y=1;y<=10;y++)
+                    if (P1MissionState.IsObstacle(x,y)) blocked++;
+            Check(blocked==33,"common obstacle count");
+            Check(s.Position=="B-2" && s.X==150 && s.Y==150 && s.Coordinates.StartsWith("X 150  Y 150"),"B-2 center");
+
+            // GO를 한 번만 누르고 여러 프레임 진행, 해제 즉시 정지.
+            View(0); Press("Button_Move");
+            for(int i=0;i<30;i++) s.Tick(75f/Speed/30);
+            Check(s.GoHeld && s.Y==225,"GO held across sector");
+            mission.StopGo(); s.Tick(1);
+            Check(!s.Moving && s.Y==225,"release stops GO");
+            s.Move(P1Direction.South);s.Tick(75f/Speed);mission.StopGo();
+            Check(s.Y==150,"same distance at low frame rate");
+            s.Move(P1Direction.South);s.Tick(2000f/Speed);
+            Check(s.Y==0 && s.Hazards==0 && !s.GoHeld && s.Message.StartsWith("EDGE OF CHART"),"map edge");
+            s.Move(P1Direction.North);s.Tick(150f/Speed);mission.StopGo();
+            Debug.Log("P1 NAV passed: 33 obstacles, GO hold/release, 30 vs 1 tick, map edge");
+        }
+
+        // 실제 방향/GO 버튼을 누른 뒤 Test_AYeon은 구역 한 폭만큼 경과 시간을 주입한다.
         static bool Fly(P1MissionState s,string route)
         {
             if(moves>=route.Length)return true;
@@ -205,6 +288,14 @@ namespace Houston.P1.EditorTests
             var want=Dir(route[moves]);
             if(s.Heading!=want){string at=before(s);Press(Btn(route[moves]));Check(s.Moving && s.Position==at,"turn only");return false;}
             Press("Button_Move");Check(s.Moving,"travel "+route+" #"+moves+" at "+s.Position+" "+s.Message);moves++;
+            if(s.AYeon)
+            {
+                bool outageCell=step==3 && moves==route.Length;
+                s.Tick((outageCell?1500f:100.001f)/Speed);
+                if(outageCell) Check(s.Outage && !s.GoHeld && s.X==450 && s.Y==350,"fast GO stopped by E-4");
+                mission.StopGo();
+                Check(!s.Message.StartsWith("HAZARD") && !s.Message.StartsWith("EDGE"),"unsafe route "+route);
+            }
             return false;
         }
         // 막힌 쪽으로 MOVE: 움직이지 않아야 한다
@@ -213,9 +304,66 @@ namespace Houston.P1.EditorTests
             View(0);
             if(s.Heading!=Dir(d)){Press(Btn(d));return false;}
             string at=s.Position;Press("Button_Move");
+            if(s.AYeon){s.Tick(1500f/Speed);mission.CheckStatus();}
             Check(!s.Moving && s.Position==at && s.Message.StartsWith(expect),"blocked "+d+" at "+at+": "+s.Message);
             return true;
         }
+        // 첫 플레이에서는 각 구간의 실제 MOVE 버튼과 엔딩 메뉴로 재시도까지 확인한다.
+        static int testedStep, hits;
+        static bool CheckImpactRetry(P1MissionState s)
+        {
+            if (testedStep == step) return true;
+            char dir;
+            string start;
+            int seq;
+            switch (step)
+            {
+                case 2: dir='E'; start="B-2"; seq=3; break;
+                case 4: dir='S'; start="E-4"; seq=4; break;
+                                case 7: dir='S'; start="F-6"; seq=5; break;
+                case 11: dir='W'; start="H-7"; seq=8; break;
+                default: return true;
+            }
+
+            if (hits < P1MissionState.MaxHazards)
+            {
+                Check(s.SeqNumber==seq && s.Hazards==hits && s.CanSteer, "impact counter SEQ "+seq);
+                if (step==2 && hits==0 && s.Heading==P1Direction.North) CheckNavigation(s);
+                View(0);
+                if (s.Heading!=Dir(dir)) { Press(Btn(dir)); return false; }
+                string at=s.Position;
+                int serial=s.ImpactSerial;
+                Press("Button_Move");
+                s.Tick(1500f/Speed);
+                mission.CheckStatus();
+                hits++;
+                Check(!s.Moving && s.Hazards==hits && s.ImpactSerial==serial+1 && s.Jolt>=.07f,
+                    "impact "+hits+" at "+at);
+                if (hits<3)
+                {
+                    Check(s.Ending==P1Ending.None && !s.GoHeld,"hold on impact");
+                    if (step==2) Check(s.X==199 && s.Y==150,"stop before C-2");
+                    if (step==5) Check(s.Y==400,"stop before C-4");
+                    if (step==11) Check(s.X==600,"stop before F-7");
+                }
+                else Check(s.CanRetryImpact && s.Ending==P1Ending.Overload, "third impact");
+                return false;
+            }
+
+            var retry=GameObject.Find("P1_EndingMenu/Buttons/Button_비상 귀환부터 다시");
+            if (!retry || !retry.GetComponent<Button>().IsInteractable()) return false;
+            Check(s.ImpactLeft==0 && retry.transform.Find("Label").GetComponent<TMP_Text>().text==s.ImpactRetryLabel,
+                "impact decay and retry label");
+            retry.GetComponent<Button>().onClick.Invoke();
+            Check(s.Ending==P1Ending.None && s.SeqNumber==seq && s.CanSteer && s.Position.EndsWith(start)
+                && s.Hazards==0 && s.Jolt==0 && !s.Waypoint1Done && !s.Waypoint2Done, "checkpoint "+start);
+            if (step==7) Check(s.LoggedA,"keep planet A log");
+            Debug.Log("P1 impact retry passed: SEQ "+seq+" / "+start);
+            testedStep=step;
+            hits=0;
+            return false;
+        }
+
         static void NextEnding(P1Ending expected)
         {
             Check(mission.State.Ending==expected,expected.ToString());
@@ -261,20 +409,22 @@ namespace Houston.P1.EditorTests
                     var field=(TMP_InputField)new SerializedObject(input).FindProperty("sectorInput").objectReferenceValue;
                     var screen=(RawImage)new SerializedObject(original).FindProperty("photoDisplay").objectReferenceValue;
                     CheckWreckButtonReachable();
-                    field.text="C-2";input.Submit();Check(!input.HasConfirmedPosition,"photo gate");
+                    field.text=ayeon?"B-2":"C-2";input.Submit();Check(!input.HasConfirmedPosition,"photo gate");
                     Check(!GameObject.Find("P1_CameraPanel_01/Button_Up"),"notion: camera arrows removed");
                     Press("Button_Shoot");Check(original.HasTakenPhoto && screen.texture.name=="T_P1_WreckObservation_02","HX-12");
                     Press("Button_Delete");Check(!screen.enabled,"delete");Press("Button_Shoot");
                     field.text="A-2";input.Submit();Check(!input.HasConfirmedPosition,"2051 coordinate rejected");
                     field.text="A-4";input.Submit();Check(!input.HasConfirmedPosition,"2031 coordinate rejected");
-                    Press("NavKey_Clear");Press("NavKey_C");Press("NavKey_2");Press("NavKey_Enter");
-                    Check(input.HasConfirmedPosition && input.ConfirmedSector=="C-2","2071 keypad fix");
+                    if(ayeon){field.text="C-2";input.Submit();Check(!input.HasConfirmedPosition,"obsolete C-2 rejected");}
+                    Press("NavKey_Clear");Press(ayeon?"NavKey_B":"NavKey_C");Press("NavKey_2");Press("NavKey_Enter");
+                    Check(input.HasConfirmedPosition && input.ConfirmedSector==(ayeon?"B-2":"C-2"),"2071 keypad fix");
                     step++;return;
                 }
                 var s=mission.State;
                 Check(EditorApplication.timeSinceStartup<deadline,"timeout step "+step+" "+s.Stage+" "+s.Message);
                 if(s.Stage==P1Stage.AutoReturn && (visited.Count==0 || visited[visited.Count-1]!=s.Position))visited.Add(s.Position);
-                if(s.Moving)return;
+                if(s.Moving && s.Stage!=P1Stage.AutoReturn)return;
+                if(s.AYeon && run==0 && !CheckImpactRetry(s))return;
                 switch(step)
                 {
                     case 1:
@@ -303,26 +453,30 @@ namespace Houston.P1.EditorTests
                         Press("Terminal_L_02");Press("Terminal_3");Check(s.Wire(1)==1,"power gate");
                         Press("Button_Power");Check(s.PanelPowered,"panel power");
                         Press("Fuse_02");Check(!s.Fuse(1),"wiring before fuse");
-                        Press("Terminal_L_03"); Press("Terminal_1"); Check(s.Wire(2)==2,"wire order");
-                        Press("Terminal_L_02"); Press("Terminal_5"); Check(s.Wire(1)==1,"wrong terminal");
-                        Press("Terminal_L_02");Press("Terminal_3");Press("Terminal_L_03");Press("Terminal_1");
-                        Press("Terminal_L_01");Press("Terminal_2");Press("Terminal_L_04");Press("Terminal_5");
+                        if(run==0) CheckWireOrders();
+                        Press("Terminal_L_03"); Press("Terminal_1"); Check(s.Wire(2)==1 && s.Wire(1)==0,"yellow first displaces blue");
+                        Press("Terminal_L_02"); Press("Terminal_5"); Check(s.Wire(1)==5 && !s.WiringDone,"temporary terminal");
+                        Press("Terminal_L_04"); Press("Terminal_5"); Check(s.Wire(1)==0 && s.Wire(3)==5,"occupied terminal");
+                        Press("Terminal_L_01");Press("Terminal_2");Press("Terminal_L_02");Press("Terminal_3");
+                        Check(s.WiringDone,"blue last");
+                        mission.CutWire();Check(!s.WiringDone && s.Wire(1)==0,"disconnect before PC verification");
+                        Press("Terminal_3");
                         Check(s.WiringDone && !s.CircuitReady && !s.CanSteer,"no launch after wires");
                         Press("Fuse_01");Check(s.Fuse(0) && !s.Fuse(1) && s.Message=="FUSE SELECTION ERROR","fuse retry");
                         Press("Fuse_02");Check(s.CircuitReady && !s.CanSteer,"config before launch");
                         Enter("3124");Check(!s.WiringVerified && s.Message=="WIRING CODE ERROR","wrong wiring code");
                         Enter("3125");
-                        Check(s.WiringVerified && s.Stage==P1Stage.FlightToA && s.Position.EndsWith("(1,1)"),"R-3 wiring");
+                        Check(s.WiringVerified && s.Stage==P1Stage.FlightToA && s.Position=="B-2","R-3 wiring");
                         Debug.Log("P1 SEQ02 passed: PC / POWER / R-3 / FUSE 2 / 3125");
                         break;
                     case 2:
                         // 확정안 SEQ03: (1,2)는 소행성 → 경고 + 위치 유지
-                        if(!Bump(s,'N',"PROXIMITY"))return;
+                        if(!s.AYeon && !Bump(s,'N',"PROXIMITY"))return;
                         break;
                     case 3:
                         // 동1 북2 동2 북1 동1 → (5,4) 첫 도착에서 정전
-                        if(!Fly(s,"ENNEENE"))return;
-                        Check(s.Outage && s.Position.EndsWith("(5,4)") && s.Fault=="SX6543","outage at (5,4)");
+                        if(!Fly(s,s.AYeon?"NEENE":"ENNEENE"))return;
+                        Check(s.Outage && (s.AYeon?s.Position=="E-4":s.Position.EndsWith("(5,4)")) && s.Fault=="SX6543","outage at (5,4)");
                         Press("Button_Move");Check(!s.Moving,"MOVE disabled in outage");
                         if (!s.AYeon)
                         {
@@ -365,54 +519,87 @@ namespace Houston.P1.EditorTests
                         Debug.Log("P1 SEQ04 passed: SX6543 / switches / knobs / PR-20 / 6536 / reboot");
                         moves=0;break;
                     case 4:
-                        // 북2 동2 북1 동1 북1 → (8,8) = E-4
+                        // C-6 is the planet position; fly to a survey zone.
                         if(s.Outage)return;
-                        if(!Fly(s,"NNEENEN"))return;
-                        Check(s.Stage==P1Stage.SurveyA && s.Position=="E-4","A orbit E-4");
-                        View(1);Press("Button_Shoot");Check(!s.HasPhoto,"no site yet");Press("Button_Scan");Check(!s.Scanned,"scan needs site");
+                        if(!Fly(s,s.AYeon?"NNWW":"NNEENEN"))return;
+                        Check(s.Stage==P1Stage.SurveyA && s.Position==(s.AYeon?"C-6":"E-4"),"A orbit");View(1);
+                        if (s.AYeon)
+                        {
+                            Check(s.CurrentSite==-1,"C-6 is not a survey site");
+                            Press("Button_Shoot");CheckPhotoOnly(s,"C-6");
+                            Check(SurveyScreenText().Contains("\uD0D0\uC0AC\uAD6C\uC5ED\uC73C\uB85C \uC774\uB3D9"),"C-6 prompts pilot to move to a survey zone");
+                            Press("Button_Scan");Check(!s.Scanned && !s.PrecisionDone,"C-6 has no survey scan");
+                        }
+                        else {Press("Button_Shoot");Check(!s.HasPhoto,"no site yet");Press("Button_Scan");Check(!s.Scanned,"scan needs site");}
                         moves=0;break;
                     case 5:
-                        // A-01 E-5: 정밀 스캔 실패 (재시도 가능)
-                        if(!Fly(s,"N"))return;
-                        Check(s.Position=="E-5" && s.CurrentSite==0,"site 01");View(1);
-                        Press("Button_Shoot");Press("Button_Scan");mission.AdvanceScan(true,10f);
-                        Check(!s.PrecisionDone && s.Message.Contains("FAILED"),"A-01 unsuitable");
+                        // C-5 A-01 fissures / A44203.
+                        if(!Fly(s,s.AYeon?"S":"N"))return;
+                        Check(s.Position==(s.AYeon?"C-5":"E-5") && s.CurrentSite==0,"site 01");View(1);
+                        Check(!s.PrecisionDone && !s.HasPhoto,"new site starts clear");
+                        Press("Button_Shoot");CheckPhotoOnly(s,s.AYeon?"A-01":"E-5");
+                        Press("Button_Scan");mission.AdvanceScan(true,10f);
+                        if(s.AYeon) CheckObservation(s,"A-01","C-5","A44203",false);
+                        else Check(!s.PrecisionDone && s.Message.Contains("FAILED"),"A-01 unsuitable");
                         moves=0;break;
                     case 6:
-                        if(!Fly(s,"SE"))return;
-                        // A-02 F-4: SCAN 10초 → A44202
-                        Check(s.Position=="F-4" && s.CurrentSite==1,"site 02");View(1);
-                        Press("Button_Shoot");Check(s.HasPhoto,"site photo");Press("Button_Scan");Check(s.SurveyLog.Contains("0.94 G"),"surface scan");
-                        mission.AdvanceScan(true,9f);
-                        Press("Button_Delete");
-                        mission.AdvanceScan(true,10f);
-                        Check(!s.LoggedA && !s.HasPhoto && s.PrecisionHold==0,"deleted photo cannot be scanned");
-                        Press("Button_Shoot");Press("Button_Scan");
-                        mission.AdvanceScan(true,4f);Check(s.SurveyLog.Contains("PRECISION"),"hold shown");
-                        mission.AdvanceScan(true,6f);Check(s.PrecisionDone && s.SurveyLog.Contains("0.94 G") && s.SurveyLog.Contains("RADIATION : LOW") && s.SurveyLog.Contains("ID CODE : A44202"),"precision scan A44202");
-                        View(0);Press("Button_N");Check(s.Position=="F-4","heading must not launch");Press("Button_Move");Check(s.Position=="D-4" && s.Stage==P1Stage.CourseCorrection,"drift D-4");
+                        if(!Fly(s,s.AYeon?"NN":"SE"))return;
+                        if (s.AYeon)
+                        {
+                            Check(s.Position=="C-7" && s.CurrentSite==2,"site 03 at "+s.Position+" / site "+s.CurrentSite+" / "+s.X+","+s.Y);View(1);
+                            Press("Button_Shoot");CheckPhotoOnly(s,"A-03");
+                            Press("Button_Scan");mission.AdvanceScan(true,10f);
+                            CheckObservation(s,"A-03","C-7","A44201",false);
+                            moves=0;
+                            while(!Fly(s,"N")) { }
+                            Check(s.Position=="C-8" && s.CurrentSite==1,"site 02");View(1);
+                            Press("Button_Shoot");CheckPhotoOnly(s,"A-02");
+                            Press("Button_Scan");Check(s.SurveyLog.Contains("SECTOR : A-02") && !s.SurveyLog.Contains("GRAVITY :"),"scan data waits for completion");
+                            mission.AdvanceScan(true,9f);
+                            Press("Button_Delete");mission.AdvanceScan(true,10f);
+                            Check(!s.LoggedA && !s.HasPhoto && s.PrecisionHold==0,"deleted photo cannot be scanned");
+                            Press("Button_Shoot");Press("Button_Scan");
+                            mission.AdvanceScan(true,4f);Check(SurveyScreenText().Contains("\uC815\uBC00 \uC2A4\uCE94 \uC911"),"hold shown");
+                            mission.AdvanceScan(true,6f);
+                            Check(s.PrecisionDone && s.SurveyLog.Contains("0.94 G") && s.SurveyLog.Contains("RADIATION : LOW") && s.SurveyLog.Contains("ID CODE : A4402"),"precision scan A4402");
+                            CheckObservation(s,"A-02","C-8","A4402",true);
+                        }
+                        else
+                        {
+                            Check(s.Position=="F-4" && s.CurrentSite==1,"site 02");View(1);
+                            Check(!s.PrecisionDone && !s.HasPhoto,"site starts clear");
+                            Press("Button_Shoot");Press("Button_Scan");Check(s.SurveyLog.Contains("0.94 G"),"surface scan");
+                            mission.AdvanceScan(true,9f);Press("Button_Delete");mission.AdvanceScan(true,10f);
+                            Check(!s.LoggedA && !s.HasPhoto && s.PrecisionHold==0,"deleted photo cannot be scanned");
+                            Press("Button_Shoot");Press("Button_Scan");mission.AdvanceScan(true,4f);
+                            Check(SurveyScreenText().Contains("\uC815\uBC00 \uC2A4\uCE94 \uC911"),"hold shown");mission.AdvanceScan(true,6f);
+                            Check(s.PrecisionDone && s.SurveyLog.Contains("ID CODE : A44202"),"legacy precision scan");
+                        }
+                        View(0);Press("Button_N");Check(s.Position==(s.AYeon?"C-8":"F-4"),"heading must not launch");
+                        Press("Button_Move");Check(s.Position==(s.AYeon?"F-6":"D-4") && s.Stage==P1Stage.CourseCorrection,"drift");
                         break;
                     case 7:
-                        // D-4↔E-4 통로 파손, D-5 장애물: 경고만
-                        if(!Bump(s,'E',"PROXIMITY"))return;
+                        // D-4↔E-4 통로 파손, D-5 장애물
+                        if(!Bump(s,'E',s.AYeon?"HAZARD":"PROXIMITY"))return;
                         break;
                     case 8:
-                        if(!Bump(s,'N',"PROXIMITY"))return;
-                        Check(s.Stage==P1Stage.CourseCorrection && s.Ending==P1Ending.None,"no fail outside SEQ08");
+                        if(!Bump(s,s.AYeon?'S':'N',s.AYeon?"HAZARD":"PROXIMITY"))return;
+                        Check(s.Stage==P1Stage.CourseCorrection && s.Ending==P1Ending.None,"two impacts allow detour");
                         moves=0;break;
                     case 9:
                         // 우회 서1 북2 동3 남1 → F-5
-                        if(!Fly(s,"WNNEEES"))return;
-                        Check(s.Stage==P1Stage.SurveyB && s.Position=="F-5","B orbit F-5");View(1);
+                        if(!Fly(s,s.AYeon?"WSSESEENNNN":"WNNEEES"))return;
+                        Check(s.Stage==P1Stage.SurveyB && s.Position==(s.AYeon?"H-7":"F-5"),"B orbit");View(1);
                         Press("Button_Scan");Check(!s.LoggedB,"B scan needs photo");
-                        Press("Button_Shoot");Check(s.HasPhoto,"B photo");Press("Button_Scan");Check(!s.LoggedB,"B needs 10 s hold");
-                        mission.AdvanceScan(true,5f);Check(s.SurveyLog.Contains("PRECISION"),"B hold shown");
+                        Press("Button_Shoot");Check(s.HasPhoto,"B photo");CheckPhotoOnly(s,s.Position);Press("Button_Scan");Check(!s.LoggedB,"B needs 10 s hold");
+                        mission.AdvanceScan(true,5f);Check(SurveyScreenText().Contains("\uC815\uBC00 \uC2A4\uCE94 \uC911"),"B hold shown");
                         mission.AdvanceScan(false,0);
                         mission.AdvanceScan(true,9.75f);
                         Check(!s.LoggedB && s.PrecisionHold==9.75f,"B needs uninterrupted hold");
                         mission.AdvanceScan(true,.25f);
                         Check(s.LoggedB && s.SurveyLog.Contains("ID CODE : B447D1") && s.SurveyLog.Contains("GRAVITY : 1.24 G") &&
-                              s.SurveyLog.Contains("TEMPERATURE : -12 C") && s.SurveyLog.Contains("PRESSURE : 1.10 atm"),"KE-447D data / B447D1");
+                              s.SurveyLog.Contains("TEMPERATURE : -12 C") && s.SurveyLog.Contains("RADIATION : LOW") && !s.SurveyLog.Contains("PRESSURE :") &&
+                              SurveyScreenText().Contains("\uB0AE\uC74C") && !SurveyScreenText().Contains("LOW"),"KE-447D data / B447D1 / low radiation label");
                         // 확정안 SEQ07: 귀환 가동 → SX3852, REBOOT 비활성
                         View(0);Press("Button_Move");
                         Check(s.Stage==P1Stage.ReturnFault && s.Fault=="SX3852" && s.EmergencyAlarm && s.Jolt>0,"SX3852 return fault");
@@ -426,12 +613,21 @@ namespace Houston.P1.EditorTests
                             Press("Button_Move"); Check(!s.Moving,"acknowledgement must not move ship");
                         }
                         else if (s.Stage==P1Stage.ReturnFault) return;
-                        Check(s.Stage==P1Stage.EmergencyRoute && s.Position=="F-5" && s.Fault=="SX3852","SEQ08 begins");
+                        Check(s.Stage==P1Stage.EmergencyRoute && s.Position==(s.AYeon?"H-7":"F-5") && s.Fault=="SX3852","SEQ08 begins");
                         mission.ConfirmControlApproval();Check(s.Stage==P1Stage.EmergencyRoute,"approval needs RT-2751");
                         moves=0;
                         if(run==1){step=20;return;}
                         break;
                     case 11:
+                        if(s.AYeon)
+                        {
+                            if(moves==0){Press("Button_Restart");Check(!s.Rebooted,"no early reboot");}
+                            if(!Fly(s,"WNWNNWWSWSSS"))return;
+                            Check(s.Position=="C-6" && s.X==250 && s.Y==550 && s.Waypoint2Done && !s.Rebooted && !s.CanSteer && !s.EmergencyAlarm,"gravity assist");
+                            Press("Button_Restart");Check(s.AwaitingApproval && s.RouteReport.Contains("RT-2751"),"return code");
+                            Debug.Log("P1 NAV passed: C-6 gravity assist / RT-2751");
+                            moves=0;step=14;return;
+                        }
                         // 확정안 SEQ08: 동1 → G-5 경유지 01
                         if(!Fly(s,"E"))return;
                         Check(s.Position=="G-5" && s.Waypoint1Done && s.Message=="WAYPOINT 01 COMPLETE" && s.EngineBoost>0,"waypoint 01");
@@ -472,43 +668,61 @@ namespace Houston.P1.EditorTests
                             if(moves==0){moves=1;View(0);Press("Button_N");Check(s.Stage==P1Stage.AutoReturn && s.FlightStatus=="AUTO","no pilot control");}
                             return;
                         }
-                        Check(string.Join(",",visited)=="E-4,E-3,D-3,C-3,C-2,B-2,B-1","auto path "+string.Join(",",visited));
-                        Check(s.Position=="B-1" && s.EndingText.Contains("MISSION HOUSTON") && s.EndingText.Contains("PILOT RETURNED") &&
-                              s.EndingText.Contains("HABITABLE PLANET DISCOVERED") && s.EndingText.Contains("MISSION SUCCESS"),"ending 01 text");
+                        Check(string.Join(",",visited)==(s.AYeon?"C-6,D-6,E-6,E-5,E-4,D-4,D-3,C-3,B-3,B-2,B-1,A-1":"E-4,E-3,D-3,C-3,C-2,B-2,B-1"),"auto path "+string.Join(",",visited));
+                        Check(s.Position==s.EarthSector && (!s.AYeon || (s.X==50 && s.Y==50)) &&
+                              (s.AYeon ? s.EndingText.Contains("EARTH RETURN CONFIRMED") && s.EndingText.Contains("P1 EXPEDITION RECORD READY") :
+                               s.EndingText.Contains("MISSION HOUSTON") && s.EndingText.Contains("PILOT RETURNED") &&
+                               s.EndingText.Contains("HABITABLE PLANET DISCOVERED") && s.EndingText.Contains("MISSION SUCCESS")),"ending 01 text");
                         break;
                     case 16:
                     {
                         var home=mission.GetComponent<P1Homecoming>();
-                        if(!home || !home.Reply || !home.Reply.gameObject.activeInHierarchy)return;
-                        Check(!s.ControlStable && s.CrewReport=="" && !home.CreditsVisible,"await medical confirmation");
-                        var canvas = GameObject.Find("P1_Homecoming");
-                        Check(canvas && !canvas.GetComponentInChildren<AudioSource>(true), "ending must be text only");
-                        home.Reply.onClick.Invoke();
+                        if(!home || !home.ActionButton || !home.ActionButton.gameObject.activeInHierarchy || home.TerminalStage!=0)return;
+                        Check(!s.ControlStable && s.CrewReport=="" && !home.EndingComplete,"await archive identity input");
+                        var canvas=GameObject.Find("P1_Homecoming");
+                        Check(canvas && !canvas.GetComponentInChildren<AudioSource>(true),"ending must be text only");
+                        Check(home.TerminalInput.characterValidation==TMP_InputField.CharacterValidation.None &&
+                            home.TerminalInput.contentType==TMP_InputField.ContentType.Standard,"name accepts any characters");
+                        home.TerminalInput.text="P1 !@#$% 2071";
+                        home.ActionButton.onClick.Invoke();
                         Check(s.ControlStable && s.CrewReport.Contains("PILOT STATUS: ALIVE") &&
-                            s.CrewReport.Contains("CONTROL STATUS: STABLE") && s.CrewReport.Contains("COLONIZATION DATA: SECURED"),"crew status");
+                            s.CrewReport.Contains("CONTROL STATUS: STABLE") && s.CrewReport.Contains("COLONIZATION DATA: SECURED") &&
+                            home.TerminalStage==1,"identity accepted and search opened");
                         break;
                     }
                     case 17:
+                    {
+                        var home=mission.GetComponent<P1Homecoming>();
+                        if(!home || home.TerminalStage!=1)return;
+                        home.TerminalInput.text="Pilot !@#$% 2071";
+                        home.ActionButton.onClick.Invoke();
+                        string result=GameObject.Find("P1_Homecoming/Downlink/Message").GetComponentInChildren<Text>().text;
+                        Check(home.TerminalStage==2 && !home.TerminalInput.gameObject.activeSelf &&
+                            result.Contains("Pilot !@#$% 2071") && result.Contains("\uC0C8 \uD589\uC131 \uAC1C\uCC99") &&
+                            result.Contains("\uC774\uC8FC \uAE30\uB85D") && result.Contains("\uC644\uB8CC"),"archive results show colonization and migration");
+                        break;
+                    }
                     case 18:
                     {
-                        var screen = GameObject.Find("P1_Homecoming/Downlink").transform;
-                        string line = screen.Find("Message").GetComponentInChildren<Text>().text;
-                        string speaker = screen.Find("Status").GetComponentInChildren<Text>().text;
-                        string expected = step == 17 ? "관제실, 들려? 나 돌아왔어." : "들려. 임무 성공이야.";
-                        if (line != expected)
-                        {
-                            Check(!mission.GetComponent<P1Homecoming>().CreditsVisible, "missing subtitle " + expected);
-                            return;
-                        }
-                        Check(speaker.StartsWith(step == 17 ? "P1" : "P2"), "subtitle speaker");
-                        Debug.Log("P1 SEQ09 subtitle passed: " + speaker + " / " + line);
+                        var home=mission.GetComponent<P1Homecoming>();
+                        if(!home || home.TerminalStage!=2)return;
+                        home.ActionButton.onClick.Invoke();
+                        Check(home.EndingComplete,"archive result acknowledged");
                         break;
                     }
                     case 19:
-                        if(!mission.GetComponent<P1Homecoming>().CreditsVisible || !GameObject.Find("P1_EndingMenu"))return;
-                        Debug.Log("P1 SEQ09 subtitles, crew record and credits passed");
+                        if(!mission.GetComponent<P1Homecoming>().EndingComplete || !GameObject.Find("P1_EndingMenu"))return;
+                        Debug.Log("P1 SEQ09 archive terminal passed: player search / colonization / migration");
                         NextEnding(P1Ending.Returned);return;
                     case 20:
+                        if (s.AYeon)
+                        {
+                            View(0);
+                            if (s.Heading!=P1Direction.West) { Press("Button_W");return; }
+                            Press("Button_Move");s.Tick(1500f/Speed);mission.CheckStatus();
+                            if(s.Hazards<3)return;
+                            NextEnding(P1Ending.Overload);return;
+                        }
                         // 엔딩 02: E-4를 먼저 가면 경유지로 치지 않음 → 위험 진입 3회
                         if(!Fly(s,"WS"))return;
                         Check(s.Position=="E-4" && !s.Waypoint2Done && s.Message.StartsWith("WAYPOINT ORDER"),"order enforced");

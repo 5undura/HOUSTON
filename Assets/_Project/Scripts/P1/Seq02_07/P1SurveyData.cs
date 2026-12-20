@@ -9,6 +9,7 @@ namespace Houston.P1
         public float gravity;
         public int temperature;
         public float pressure;
+        public string radiation = "LOW";
 
         public P1SurveyData(float gravity, int temperature, float pressure)
         {
@@ -41,6 +42,8 @@ namespace Houston.P1
         public string label;
         public int column, row;      // flight grid cell (E-4 is the arrival orbit)
         public string sector, gravity, temperature, radiation, surface;
+        [UnityEngine.Tooltip("Test_AYeon 보조 관측 지점의 식별 코드. 주 탐사 지점은 Survey Code를 사용한다.")]
+        public string observationCode;
         public P1SurveySite() { }
         public P1SurveySite(string label, int column, int row, string sector, string gravity = "", string temperature = "",
             string radiation = "", string surface = "")
@@ -55,6 +58,8 @@ namespace Houston.P1
     {
         // 별도 Test_AYeon 프로필에서만 활성화. 공용 및 슬라이더 씬은 기존 동작을 유지한다.
         public bool useAYeonRules;
+        [UnityEngine.Min(1f), UnityEngine.Tooltip("Test_AYeon GO 및 자동 귀환 이동 속도 (좌표/초)")]
+        public float navigationSpeed = 150f;
         public bool yellowStartsOpen;
         public bool blackStartsInB;
         public bool redFaultLamp;
@@ -81,7 +86,7 @@ namespace Houston.P1
             new P1SurveySite("02 FLAT PLAIN", 6, 4, "A-02", "0.94 G", "12 C", "LOW", "UNKNOWN"),
             new P1SurveySite("03 FISSURES", 5, 3, "A-03", "0.94 G", "12 C", "LOW", "FISSURES"),
         };
-        [UnityEngine.Tooltip("정밀 탐사 정답 지점 (0부터). 확정안: 1 = A-02 F-4. -1 = 아무 지점")]
+        [UnityEngine.Tooltip("행성 A 탐사를 진행시키는 지점 인덱스 (0부터). -1 = 아무 지점")]
         public int precisionSite = 1;
         public float precisionHoldSeconds = 10f;
         [UnityEngine.Tooltip("행성 A 식별 코드 (P2_ScreenData.surveyCode와 같음)")]

@@ -218,10 +218,12 @@ namespace Houston.P1
             var hl = hr.gameObject.AddComponent<HorizontalLayoutGroup>(); hl.childAlignment = TextAnchor.MiddleRight; hl.spacing = 18;
             hl.childControlWidth = hl.childControlHeight = false; hl.childForceExpandWidth = hl.childForceExpandHeight = false;
             var soft = new Color(0.86f, 0.93f, 0.88f, 1f);
-            foreach (var (k, l) in new[] { ("E / 좌클릭", "패널 고정"), ("좌클릭", "조작"), ("우클릭", "해제") })
+            bool ayeon = mission.State.AYeon;
+            string release = controls ? controls.ReleaseBinding : "우클릭";
+            foreach (var (k, l) in new[] { ("E / 좌클릭", "패널 고정"), ("좌클릭", "조작"), (release, ayeon ? "시점 해제" : "해제") })
             {
                 var item = new GameObject("Key " + k, typeof(RectTransform)); item.transform.SetParent(hr, false);
-                if (k == "우클릭") releaseHint = item;
+                if (k == release) releaseHint = item;
                 else if (k == "좌클릭") operateHint = item;
                 else focusHint = item;
                 float width = k.Length * 16f + 12f;
@@ -358,7 +360,8 @@ namespace Houston.P1
             bool guiding = controls && controls.isActiveAndEnabled && !HoustonPauseMenu.Paused &&
                 !s.AwaitingApproval && s.Stage != P1Stage.AutoReturn && s.Ending == P1Ending.None;
             bool locked = guiding && controls.HasFocus;
-            reticle.enabled = guiding && !locked && Cursor.lockState == CursorLockMode.Locked;
+            reticle.enabled = guiding && !locked &&
+                (s.AYeon ? Application.isFocused : Cursor.lockState == CursorLockMode.Locked);
             bool aimed = reticle.enabled && controls.AimedLabel != null;
             focusHint.SetActive(!locked);
             operateHint.SetActive(locked);

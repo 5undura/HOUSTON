@@ -8,7 +8,60 @@ namespace Houston.P1
     public sealed partial class P1MissionState
     {
         public bool AYeon => scenario.useAYeonRules;
-        private static readonly int[] WireOrder = { 1, 2, 0, 3 }; // BLUE, YELLOW, RED, ORANGE
+        // 충돌 횟수는 SEQ별로 공유한다. SEQ05는 탐사를 끝냈으면 우회 시작점에서 재개한다.
+        private P1Stage impactStage;
+        public const float ImpactDuration = 1.2f;
+        public float ImpactLeft { get; private set; }
+        public int ImpactSerial { get; private set; }
+        public bool CanRetryImpact => AYeon && Ending == P1Ending.Overload && Hazards >= MaxHazards;
+        public string ImpactRetryLabel => impactStage == P1Stage.FlightToA
+            ? (outageTriggered ? "전력 복구 후부터 다시" : "소행성대부터 다시")
+            : impactStage == P1Stage.SurveyA ? "행성 A부터 다시"
+            : impactStage == P1Stage.CourseCorrection ? "우회 항로부터 다시" : "비상 귀환부터 다시";
+
+        private void BeginImpact()
+        {
+            impactStage = Stage;
+            ImpactSerial++;
+            ImpactLeft = ImpactDuration;
+            Shake(Hazards >= MaxHazards ? .09f : .07f, ImpactDuration);
+        }
+
+        public void RetryImpact()
+        {
+            if (!CanRetryImpact) return;
+            ImpactLeft = 0;
+            Heading = P1Direction.North;
+            if (impactStage == P1Stage.EmergencyRoute)
+            {
+                RetryEmergencyRoute();
+                return;
+            }
+
+            Ending = P1Ending.None;
+            Stage = impactStage;
+            Hazards = 0;
+            joltLeft = 0;
+            ErrorRead = false;
+            if (Stage == P1Stage.FlightToA)
+            {
+                if (outageTriggered) CenterOn(OutageX, OutageY);
+                else CenterOn(2, 2);
+            }
+            else if (Stage == P1Stage.SurveyA)
+            {
+                CenterOn(3, 6);
+                observationCode = null;
+                DeleteSitePhoto();
+                scanFired = false;
+            }
+            else
+            {
+                CenterOn(6, 6);
+            }
+            Message = "READY";
+        }
+
         private readonly int[] angles = new int[3];
         public P1Recovery Recovery { get; private set; }
         public bool Calibrated => angles[0] == 300 && angles[1] == 180 && angles[2] == 90;
@@ -20,9 +73,10 @@ namespace Houston.P1
 
         public int Angle(int i) => angles[i];
         // 카메라 화면은 해금된 값만 읽는다. 정밀 스캔 중에도 이미 얻은 표면 수치는 유지한다.
-        internal P1SurveySite RecordedSite => LoggedA || (Scanned && lastScanSite == CurrentSite) ? Site(lastScanSite) : null;
+        private string observationCode;
+        internal P1SurveySite RecordedSite => PrecisionDone || (Scanned && lastScanSite == CurrentSite) ? Site(lastScanSite) : null;
         internal P1SurveyData RecordedB => LoggedB ? scenario.ke447d : null;
-        internal string RecordedCodeA => LoggedA ? Pending(scenario.surveyCode) : "--";
+        internal string RecordedCodeA => LoggedA ? Pending(scenario.surveyCode) : observationCode ?? "--";
         internal string RecordedCodeB => LoggedB ? Pending(scenario.planetBCode) : "--";
 
 
@@ -34,7 +88,7 @@ namespace Houston.P1
                     "NAV BUS READY\nENTER WIRING CONFIG CODE\nORDER: BLUE / YELLOW / RED / ORANGE";
             if (Outage) return NeedsCode ? "POWER BUS STABLE\nENTER 4-DIGIT CONFIG CODE\nORDER: LIFE / NAV / COMM / ENG" :
                 ConfigVerified ? "CONFIG VERIFIED\nPOWER RESTORED\nREBOOT AVAILABLE" : "SX6543 / MAIN POWER CUTOFF";
-            return "E-07 / MOVE TO CONFIRM";
+            return "E-07 / GO TO CONFIRM";
         }
 
         private void BeginAYeonRecovery()
@@ -81,29 +135,6 @@ namespace Houston.P1
             ErrorRead = false;
             Stage = P1Stage.FlightToA;
             Message = "WIRING VERIFIED\nFUSE STATUS: NORMAL\nFLIGHT CONTROL RESTORED";
-        }
-
-        private void AYeonOperateWire(int i, int terminal)
-        {
-            if (Stage != P1Stage.Diagnosis) { Message = "WIRING LOCKED"; return; }
-            if (!PanelPowered) { Message = Authorized ? "PANEL R-3 UNPOWERED" : "MAINTENANCE ID REQUIRED"; return; }
-            if (WiringDone) { Message = "WIRING: OK"; return; }
-            if (i < 0 || i >= WireCount || terminal < 0 || terminal > TerminalCount)
-            { Message = "INVALID TERMINAL"; return; }
-            if (wires[i] == terminal) { Message = "WIRING UNCHANGED"; return; }
-            // 앞 단계부터 연결한다. 잘못된 조작은 기존 배선을 바꾸지 않는다.
-            if (terminal != 0)
-            {
-                int next = 0;
-                while (next < WireCount && wires[WireOrder[next]] == WireTarget[WireOrder[next]]) next++;
-                if (i != WireOrder[next]) { Message = "WIRE ORDER ERROR"; return; }
-                if (terminal != WireTarget[i]) { Message = "TERMINAL ERROR"; return; }
-            }
-            // A terminal holds one wire; the wire already on it comes loose.
-            for (int k = 0; k < WireCount; k++) if (k != i && terminal != 0 && wires[k] == terminal) wires[k] = 0;
-            wires[i] = terminal;
-            Message = WiringDone ? "WIRING: OK" :
-                terminal == 0 ? $"{WireNames[i]} DISCONNECTED" : $"{WireNames[i]} -> {terminal}";
         }
 
         private void AYeonToggleSwitch(int i)
