@@ -26,7 +26,7 @@ namespace Houston.P1
         Transform photoScreen, coordScreen, radarScreen, scanScreen, errorScreen, powerScreen;
 
         // 직전 상태
-        bool errorRead, authorized, powered, wiring, wiringVerified, calibrated, powerReady, knobOne, outage;
+        bool errorRead, authorized, powered, wiring, wiringVerified, calibrated, powerReady, knobOne, outage, fusesOk;
         bool scanned, photo, loggedA, loggedB, sync, committed, rebooted, atEarth, stable;
         P1Recovery recovery;
         P1Stage stage;
@@ -64,6 +64,7 @@ namespace Houston.P1
             Check(ref powered, s.PanelPowered, repair, "패널 전원");
             Check(ref wiring, s.WiringDone, repair, "배선 완료");
             Check(ref wiringVerified, s.WiringVerified, repair, "배선 확인");
+            Check(ref fusesOk, s.Fuse(0) && s.Fuse(1), repair, "퓨즈 교체");   // 끊어진 퓨즈를 갈아 끼우면 (사용자 요청)
             Check(ref calibrated, s.Calibrated, repair, "노브 보정");
             Check(ref powerReady, s.PowerReady, repair, "전력 배분");
             Check(ref knobOne, s.KnobStepOneDone, system, "노브 1단계");
@@ -297,7 +298,7 @@ namespace Houston.P1
             var s = mission.State;
             errorRead = s.ErrorRead; authorized = s.Authorized; powered = s.PanelPowered; wiring = s.WiringDone; wiringVerified = s.WiringVerified;
             calibrated = s.Calibrated; powerReady = s.PowerReady; knobOne = s.KnobStepOneDone; outage = s.Outage; recovery = s.Recovery;
-            scanned = s.Scanned; photo = s.HasPhoto; loggedA = s.PrecisionDone; loggedB = s.LoggedB; sync = s.SyncArmed; committed = s.Committed;
+            fusesOk = s.Fuse(0) && s.Fuse(1); scanned = s.Scanned; photo = s.HasPhoto; loggedA = s.PrecisionDone; loggedB = s.LoggedB; sync = s.SyncArmed; committed = s.Committed;
             rebooted = s.Rebooted; atEarth = s.AtEarth; stable = s.ControlStable; stage = s.Stage;
             ready = true;
             Debug.Log($"[HOUSTON P1] 완료 알림 시험판 켜짐 (화면 문구 {lines.Count}개, 패널 {(repair ? 1 : 0) + (cameraPanel ? 1 : 0) + (system ? 1 : 0) + (nav ? 1 : 0)}/4)");
