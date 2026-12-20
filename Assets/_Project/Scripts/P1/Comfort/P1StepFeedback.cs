@@ -8,7 +8,7 @@ namespace Houston.P1
     /// 완료 알림 시험판: 플레이어가 한 단계를 제대로 마치면 그 패널에서 "띠링" 성공음이 나고,
     /// 그 순간 바뀐 화면 문구(다음 할 일·상태)가 깜빡깜빡한다. 다음에 조작할 패널은 화면 테두리가
     /// 초록색으로 은은하게 빛나며 그 단계를 마칠 때까지 계속 깜빡인다. 그 단계에서 봐야 하는 화면 하나만 깜빡이며, 미션 규칙(노션 v2.0, Test_AYeon)을 읽어서 정한다. Test_Wonwoo_Horror 씬에만 있는 P1HullDamage가 실행 중에 붙인다.
-    /// 퍼즐과 미션 상태(P1MissionState)는 읽기만 한다. 항법 화면 아래 줄이 이미 삐 소리로 알리는 것(행성 궤도 도착·경유지·귀환 코드)은 겹치지 않게 뺀다.
+    /// 퍼즐과 미션 상태(P1MissionState)는 읽기만 한다. 항법 화면 아래 줄이 이미 삐 소리로 알리는 것(행성 궤도 도착·경유지·귀환 코드)은 겹치지 않게 뺀다. 정전이 시작될 때도 사이렌이 울리므로 소리를 내지 않는다.
     /// </summary>
     [DefaultExecutionOrder(32002)]   // 화면 문구를 정하는 스크립트들 뒤에 반짝임을 덧씌운다
     public sealed class P1StepFeedback : MonoBehaviour
@@ -34,7 +34,7 @@ namespace Houston.P1
         // 화면 문구 반짝임
         sealed class Line { public TMP_Text text; public string last; public float blinkUntil; public Color color; public readonly Queue<float> changes = new Queue<float>(); }
         readonly List<Line> lines = new List<Line>();
-        float eventAt = -99f;
+        float eventAt = -99f, quietUntil = -99f;
 
         // 다음 패널 화면 테두리
         Transform target;
@@ -53,6 +53,9 @@ namespace Houston.P1
             if (!ready) { TrySetup(); return; }
             var s = mission.State;
             if (s == null) return;
+            // 정전이 시작되는 순간은 사이렌 경보가 울리므로 알림음을 내지 않는다 (사용자 요청).
+            // 이때 오류 코드가 모니터에 저절로 떠서 "오류 확인"이 같이 바뀌므로, 2초 동안 조용히 둔다
+            if (s.Outage && !outage) quietUntil = Time.time + 2f;
 
             // 오류 확인·승인 코드 (시스템 PC)
             Check(ref errorRead, s.ErrorRead, system, "오류 확인");
@@ -98,6 +101,7 @@ namespace Houston.P1
 
         void Done(Transform at, string what, bool big = false)
         {
+            if (Time.time < quietUntil) { Debug.Log("[HOUSTON P1] 정전 경보 중이라 알림음 생략: " + what); return; }
             if (Time.time - eventAt < .15f) return;   // 한 번에 여러 개가 바뀌면 소리는 한 번만
             eventAt = Time.time;
             if (src)

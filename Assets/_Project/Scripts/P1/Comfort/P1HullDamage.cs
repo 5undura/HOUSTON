@@ -13,7 +13,7 @@ namespace Houston.P1
     /// 계기: 소행성·위험 구역 충돌(PROXIMITY ALERT), 연료 경고 시작(SEQ 07). 깜빡임은 평소 25~45초, 연료 경고 동안 10~20초마다.
     /// 퍼즐과 미션 상태는 읽기만 한다. 소리는 음성 대화를 가리지 않게 짧고 작게 낸다.
     /// "화면 흔들림 줄이기"가 켜져 있으면 깜빡임과 화면 끊김을 약하게 한다.
-    /// 시험용 단축키(미션은 바꾸지 않고 연출만 미리 보기): F5 충돌, F6 전등 깜빡임, F7 연료 경고 연출 15초, F8 떠다니는 흔들림 켜기/끄기.
+    /// 시험용 단축키(미션은 바꾸지 않고 연출만 미리 보기): F5 충돌, F6 전등 깜빡임, F7 연료 경고 연출 15초, F8 떠다니는 흔들림 켜기/끄기, F9 배경 소리(기체·우주·숨소리) 켜기/끄기, F10 어두운 색감 켜기/끄기.
     /// </summary>
     [DefaultExecutionOrder(32001)]   // 조명·경고음을 정하는 P1ShipAtmosphere·P1ShipMotion·P1OutageSiren 뒤에 덧씌운다
     public sealed class P1HullDamage : MonoBehaviour
@@ -104,8 +104,11 @@ namespace Houston.P1
 
         // ───────────────────────── 계기별 연출 ─────────────────────────
 
+        internal float LastHit { get; private set; } = -99f;   // 숨소리가 가빠지는 데 쓴다 (P1ShipSounds)
+
         void BigHit()
         {
+            LastHit = Time.time;
             Play(bang, .55f);
             Play(hissBurst, .3f);
             foreach (var p in steam) if (p) p.Emit(60);
@@ -115,6 +118,7 @@ namespace Houston.P1
 
         void SmallHit()
         {
+            LastHit = Time.time;
             Play(bang, .35f, Random.Range(.9f, 1.15f));
             if (steam.Length > 0) { var p = steam[Random.Range(0, steam.Length)]; if (p) p.Emit(45); Play(hissBurst, .2f); }
             staticLeft = .6f;
@@ -161,7 +165,7 @@ namespace Houston.P1
             if (kb == null) return;
             if (kb.f5Key.wasPressedThisFrame) { SmallHit(); Note("F5: 충돌 연출"); }
             if (kb.f6Key.wasPressedThisFrame) { StartFlicker(); Note("F6: 전등 깜빡임"); }
-            if (kb.f8Key.wasPressedThisFrame) hintUntil = Time.time + 4f;   // 켜고 끄기는 P1ShipFloat가 한다
+            if (kb.f8Key.wasPressedThisFrame || kb.f9Key.wasPressedThisFrame || kb.f10Key.wasPressedThisFrame) hintUntil = Time.time + 4f;   // 켜고 끄기는 P1ShipFloat·P1ShipSounds·P1DarkMood가 한다
             if (kb.f7Key.wasPressedThisFrame)
             {
                 BigHit(); previewFuelUntil = Time.time + 15f;
@@ -180,7 +184,7 @@ namespace Houston.P1
             if (!ready || Time.time > hintUntil) return;
             var st = new GUIStyle(GUI.skin.label) { fontSize = Mathf.Max(12, UnityEngine.Screen.height / 50) };
             st.normal.textColor = new Color(.85f, .95f, .88f, .85f);
-            GUI.Label(new Rect(12, 8, UnityEngine.Screen.width, 40), "공포 요소 시험  F5 충돌 · F6 전등 깜빡임 · F7 연료 경고 · F8 흔들림 켜기/끄기", st);
+            GUI.Label(new Rect(12, 8, UnityEngine.Screen.width, 40), "공포 요소 시험  F5 충돌 · F6 전등 깜빡임 · F7 연료 경고 · F8 흔들림 · F9 배경 소리 · F10 색감 켜기/끄기", st);
         }
 
         // ───────────────────────── 주기적 깜빡임 ─────────────────────────
@@ -353,6 +357,9 @@ namespace Houston.P1
             if (!atmos) return;   // P1Polish가 붙인 뒤에 시작
             if (!GetComponent<P1StepFeedback>()) gameObject.AddComponent<P1StepFeedback>();   // 완료 알림 시험판도 이 씬에서만
             if (!GetComponent<P1ShipFloat>()) gameObject.AddComponent<P1ShipFloat>();         // 평소 떠다니는 흔들림도 이 씬에서만
+            if (!GetComponent<P1ShipSounds>()) gameObject.AddComponent<P1ShipSounds>();       // 기체 소리·우주 소리·숨소리도 이 씬에서만
+            if (!GetComponent<P1DarkMood>()) gameObject.AddComponent<P1DarkMood>();           // 더 어둡고 차분한 색감도 이 씬에서만
+            if (!GetComponent<P1ControlGlow>()) gameObject.AddComponent<P1ControlGlow>();     // 지금 만질 수리 패널 부품 빛내기도 이 씬에서만
 
             bang = MakeBang();
             flickers = new[] { MakeFlicker(31), MakeFlicker(37), MakeFlicker(41) };
