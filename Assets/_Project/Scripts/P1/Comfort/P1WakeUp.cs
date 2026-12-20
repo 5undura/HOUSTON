@@ -27,7 +27,13 @@ namespace Houston.P1
 
         P1HullDamage hull;
         P1BasicControls controls;
-        bool controlsWereOn, started, finished, startledAgain;
+        bool controlsWereOn, started, finished, startledAgain, sawIntro;
+
+        // 시작 문구(HoustonIntro, 팀원 코드)는 읽기만 한다: 글이 끝나 검은 화면이 걷히기 시작하면 바로 깨어나기를 시작한다
+        static readonly System.Reflection.FieldInfo IntroLeaving = typeof(HoustonIntro).GetField("leaving", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        static readonly System.Reflection.FieldInfo IntroLeft = typeof(HoustonIntro).GetField("left", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        static readonly System.Reflection.FieldInfo IntroBriefing = typeof(HoustonIntro).GetField("briefingTexture", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        const float IntroDark = 1.8f;   // 시작 문구가 글을 지운 뒤 검은 화면을 유지하는 시간 (HoustonIntro.DarkSeconds)
         float t;
         float floorY = float.NaN;
         float seed;
@@ -117,7 +123,7 @@ namespace Houston.P1
         {
             finished = true;
             SetCover(0f, 0f);
-            if (controls && controlsWereOn) controls.enabled = true;
+            if (controls && (controlsWereOn || !FindAnyObjectByType<P1TitleCard>())) controls.enabled = true;
             Debug.Log("[HOUSTON P1] 깨어나기 연출 끝");
         }
 
@@ -127,14 +133,29 @@ namespace Houston.P1
             if (finished) return;
             if (!started)
             {
-                // 시작 문구·제목 화면이 끝나야 게임이 시작된 것
-                if (FindAnyObjectByType<HoustonIntro>() || FindAnyObjectByType<P1TitleCard>()) { SetCover(0f, 0f); return; }
+                // 시작 문구가 있으면 그 뒤를 검게 덮어 두었다가, 문구의 검은 화면이 걷히기 시작할 때 바로 깨어난다 (중간에 서 있는 화면이 보이지 않게)
+                var intro = FindAnyObjectByType<HoustonIntro>();
+                if (intro)
+                {
+                    sawIntro = true;
+                    SetCover(1f, 1f);
+                    if (!IntroFading(intro)) return;
+                }
+                else if (!sawIntro && FindAnyObjectByType<P1TitleCard>()) { SetCover(0f, 0f); return; }   // 제목 화면만 있을 때는 그것이 보이게 비켜 둔다
                 Begin();
             }
+            if (controls && controls.enabled) { controls.enabled = false; controlsWereOn = true; }   // 제목 화면이 도중에 조작을 다시 켜도 깨어나는 동안은 막는다
             if (!HoustonPauseMenu.Paused) t += Mathf.Min(Time.unscaledDeltaTime, .1f);
             if (hull && !startledAgain && t > 3.5f) { startledAgain = true; hull.Startle(); }   // 일어날 때까지 숨이 계속 가쁘다
             SetCover(BlackCurve(t), LidCurve(t));
             if (t >= Total) Finish();
+        }
+
+        static bool IntroFading(HoustonIntro intro)
+        {
+            if (IntroLeaving == null || IntroLeft == null) return false;   // 읽을 수 없으면 문구가 사라질 때까지 기다린다
+            if (IntroBriefing != null && IntroBriefing.GetValue(intro) != null) return false;   // 임무 문서를 띄우는 판이면 문서를 닫고 문구가 사라질 때까지 검게 기다린다
+            return (bool)IntroLeaving.GetValue(intro) && (float)IntroLeft.GetValue(intro) >= IntroDark;
         }
 
         // 눈을 가늘게 떴다(1.2~2.4) 다시 감기고(2.6~3.0) 좀 더 크게 뜬다(3.2~4.2). 일어나면서 완전히 밝아진다
