@@ -59,7 +59,7 @@ namespace Houston.P1
             if (!mission) mission = FindAnyObjectByType<P1Mission>();
             if (!controls) controls = FindAnyObjectByType<P1BasicControls>();
             var kb = Keyboard.current;
-            if (kb != null && kb.f8Key.wasPressedThisFrame)
+            if (P1HullDamage.TestToolsOn && kb != null && kb.f8Key.wasPressedThisFrame)
             {
                 on = !on;
                 Debug.Log("[HOUSTON P1] F8: 떠다니는 흔들림 " + (on ? "켜짐" : "꺼짐"));

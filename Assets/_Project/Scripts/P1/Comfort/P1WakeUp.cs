@@ -123,7 +123,7 @@ namespace Houston.P1
 
         void Update()
         {
-            if (Keyboard.current != null && Keyboard.current.f4Key.wasPressedThisFrame) { Replay(); Debug.Log("[HOUSTON P1] F4: 깨어나기 연출 다시"); }
+            if (P1HullDamage.TestToolsOn && Keyboard.current != null && Keyboard.current.f4Key.wasPressedThisFrame) { Replay(); Debug.Log("[HOUSTON P1] F4: 깨어나기 연출 다시"); }
             if (finished) return;
             if (!started)
             {

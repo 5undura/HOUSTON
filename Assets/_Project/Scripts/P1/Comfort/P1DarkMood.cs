@@ -29,7 +29,7 @@ namespace Houston.P1
         {
             if (!ready) { Setup(); return; }
             var kb = Keyboard.current;
-            if (kb != null && kb.f10Key.wasPressedThisFrame)
+            if (P1HullDamage.TestToolsOn && kb != null && kb.f10Key.wasPressedThisFrame)
             {
                 on = !on;
                 Debug.Log("[HOUSTON P1] F10: 어두운 색감 " + (on ? "켜짐" : "꺼짐 (원래 색)"));

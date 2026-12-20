@@ -49,7 +49,7 @@ namespace Houston.P1
             float dt = Time.unscaledDeltaTime;
 
             var kb = Keyboard.current;
-            if (kb != null && kb.f9Key.wasPressedThisFrame)
+            if (P1HullDamage.TestToolsOn && kb != null && kb.f9Key.wasPressedThisFrame)
             {
                 on = !on;
                 Debug.Log("[HOUSTON P1] F9: 배경 소리(기체·우주·숨소리) " + (on ? "켜짐" : "꺼짐"));

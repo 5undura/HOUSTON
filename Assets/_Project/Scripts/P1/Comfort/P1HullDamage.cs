@@ -80,6 +80,11 @@ namespace Houston.P1
 
         bool wasAlarm;
         float previewFuelUntil, hintUntil = 20f;
+
+        [SerializeField, Tooltip("끄면 시험용 단축키(F4~F12)와 화면 왼쪽 위 안내 글씨가 모두 사라진다 (영상·발표용 씬)")]
+        bool testTools = true;
+        /// <summary>시험용 단축키를 받을지. 다른 시험판(P1WakeUp, P1ShipFloat 등)도 이 값을 따른다.</summary>
+        internal static bool TestToolsOn = true;
         bool PreviewFuel => Time.time < previewFuelUntil;
 
         static bool Calm => HoustonSettings.ReduceMotion;
@@ -87,6 +92,7 @@ namespace Houston.P1
         // 시작 때 깨어나기 연출은 씬이 뜨는 첫 프레임부터 화면을 가려야 하므로 다른 시험판보다 먼저 붙인다
         void Awake()
         {
+            TestToolsOn = testTools;
             if (!GetComponent<P1WakeUp>()) gameObject.AddComponent<P1WakeUp>();
         }
 
@@ -110,7 +116,7 @@ namespace Houston.P1
             wasAlarm = s.EmergencyAlarm;
             lastHazards = s.Hazards;
 
-            TestKeys();
+            if (testTools) TestKeys();
             Steam(s);
             CameraScreen(s);
             ScheduleFlicker(s);
@@ -350,7 +356,7 @@ namespace Houston.P1
 
         void OnGUI()
         {
-            if (!ready || Time.time > hintUntil) return;
+            if (!testTools || !ready || Time.time > hintUntil) return;
             var wake = GetComponent<P1WakeUp>();
             if (wake && wake.Active) { hintUntil = Mathf.Max(hintUntil, Time.time + 12f); return; }   // 깨어나는 동안은 가리고, 끝난 뒤 보여 준다
             var st = new GUIStyle(GUI.skin.label) { fontSize = Mathf.Max(12, UnityEngine.Screen.height / 50) };

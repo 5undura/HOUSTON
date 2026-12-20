@@ -50,7 +50,7 @@ namespace Houston.P1
             var s = mission ? mission.State : null;
             if (s == null || !src) return;
             var kb = Keyboard.current;
-            if (kb != null && kb.f12Key.wasPressedThisFrame) { Play(); Debug.Log("[HOUSTON P1] F12: 크리쳐 소리"); }
+            if (P1HullDamage.TestToolsOn && kb != null && kb.f12Key.wasPressedThisFrame) { Play(); Debug.Log("[HOUSTON P1] F12: 크리쳐 소리"); }
 
             bool active = s.Stage >= P1Stage.FlightToA && s.Stage != P1Stage.Ending && s.Ending == P1Ending.None;
             if (!active) { started = false; nextAt = -1f; }
