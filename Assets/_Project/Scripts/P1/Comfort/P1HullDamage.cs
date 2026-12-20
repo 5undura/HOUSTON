@@ -1,4 +1,5 @@
 using System.Reflection;
+using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
@@ -13,7 +14,7 @@ namespace Houston.P1
     /// 계기: 소행성·위험 구역 충돌(PROXIMITY ALERT), 연료 경고 시작(SEQ 07). 깜빡임은 평소 25~45초, 연료 경고 동안 10~20초마다.
     /// 퍼즐과 미션 상태는 읽기만 한다. 소리는 음성 대화를 가리지 않게 짧고 작게 낸다.
     /// "화면 흔들림 줄이기"가 켜져 있으면 깜빡임과 화면 끊김을 약하게 한다.
-    /// 시험용 단축키(미션은 바꾸지 않고 연출만 미리 보기): F5 충돌, F6 전등 깜빡임, F7 연료 경고 연출 15초, F8 떠다니는 흔들림 켜기/끄기, F9 배경 소리(기체·우주·숨소리) 켜기/끄기, F10 어두운 색감 켜기/끄기.
+    /// 시험용 단축키(미션은 바꾸지 않고 연출만 미리 보기): F5 충돌(경고 음성 → 2초 뒤 쿵·세게 흔들림·불꽃·붉은 번쩍임), F6 전등 깜빡임, F7 연료 경고 연출 15초, F8 떠다니는 흔들림 켜기/끄기, F9 배경 소리(기체·우주·숨소리) 켜기/끄기, F10 어두운 색감 켜기/끄기.
     /// </summary>
     [DefaultExecutionOrder(32001)]   // 조명·경고음을 정하는 P1ShipAtmosphere·P1ShipMotion·P1OutageSiren 뒤에 덧씌운다
     public sealed class P1HullDamage : MonoBehaviour
@@ -24,7 +25,19 @@ namespace Houston.P1
         P1Mission mission;
         bool ready;
         AudioSource sfx, leakHiss;
-        AudioClip bang, hissBurst, hissLoop;
+        AudioClip bang, crash, hissBurst, hissLoop;
+
+        // 충돌 연출: 불꽃, 화면 가장자리 붉은 번쩍임, 조명이 잠깐 푹 꺼짐, 화면 문구 바꾸기
+        ParticleSystem sparks;
+        RawImage redFlash;
+        float hitAt = -99f;
+        // 충돌 순서: 막힌 좌표로 이동하면 화면에 "충돌 경고" + 경고 음성 → 2초 뒤 쿵! (흔들림·불꽃·번쩍임) → 화면 문구는 "선체 충격 감지"로
+        const float WarnLead = 2f;
+        AudioClip warnVoice;           // "Pilot_collisionWarn.wav" by Leadershinji, Freesound 701520, CC BY 4.0 (출처 표기 필요)
+        float warnAt = -99f, impactDue = -1f, voiceAgain = -1f;
+        TMP_Text[] screenTexts = new TMP_Text[0];
+        float textScan;
+        const string OldWarning = "충돌 경고", NewWarning = "선체 충격 감지";   // 이미 부딪힌 뒤라 "경고"보다 지금 일어난 일을 알린다
 
         // 카메라 화면
         RawImage noise;
@@ -69,7 +82,9 @@ namespace Houston.P1
             // ── 계기 ──
             bool impact = s.Message != null && s.Message.Contains("PROXIMITY") && (s.Message != lastMsg || s.Jolt > lastJolt + .004f);
             if (s.EmergencyAlarm && !wasAlarm) BigHit();
-            else if (impact) SmallHit();
+            else if (impact) StartWarning();
+            if (voiceAgain > 0f && Time.time >= voiceAgain) { voiceAgain = -1f; Play(warnVoice, .9f); }   // 0.9초짜리 음성을 경고 동안 두 번
+            if (impactDue > 0f && Time.time >= impactDue) { impactDue = -1f; SmallHit(); }
             wasAlarm = s.EmergencyAlarm;
             lastMsg = s.Message ?? ""; lastJolt = s.Jolt;
 
@@ -83,7 +98,7 @@ namespace Houston.P1
         {
             if (!ready) return;
             // P1ShipAtmosphere가 매 프레임 원래 밝기로 되돌린 값에 곱한다
-            float fk = FlickerLevel();
+            float fk = FlickerLevel() * HitDip();
             if (fk < 1f)
             {
                 foreach (var l in roomLights) if (l) l.intensity *= fk;
@@ -99,6 +114,42 @@ namespace Houston.P1
                 foreach (var r in hiddenGlow) if (r && r.enabled) r.enabled = false;
                 foreach (var r in litGlow)
                     if (r) { r.GetPropertyBlock(glowBlock); glowBlock.SetColor(EmissionId, Color.black); r.SetPropertyBlock(glowBlock); }
+            }
+            RedFlash();
+            ReplaceWarning();
+        }
+
+        // 부딪힌 순간 조명이 푹 꺼졌다가 두어 번 떨며 돌아온다 (0.5초)
+        float HitDip()
+        {
+            float t = Time.time - hitAt;
+            if (t < 0f || t > .5f || Calm) return 1f;
+            if (t < .08f) return .2f;
+            if (t < .14f) return .75f;
+            if (t < .2f) return .35f;
+            return Mathf.Lerp(.7f, 1f, (t - .2f) / .3f);
+        }
+
+        void RedFlash()
+        {
+            if (!redFlash) return;
+            float t = Time.time - hitAt;
+            float a = t >= 0f && t < .8f ? (1f - t / .8f) * (1f - t / .8f) * (Calm ? .3f : .55f) : 0f;
+            redFlash.enabled = a > .002f;
+            if (redFlash.enabled) redFlash.color = new Color(1f, .08f, .04f, a);
+        }
+
+        // 화면의 "충돌 경고" 문구를 바꾼다 (미션 문구 원문과 한국어 번역 스크립트는 그대로 두고, 이 씬에서 보이는 글자만)
+        void ReplaceWarning()
+        {
+            if (hitAt < warnAt || Time.time < hitAt) return;   // 경고 중(부딪히기 전)에는 "충돌 경고" 그대로
+            textScan -= Time.unscaledDeltaTime;
+            if (textScan <= 0f) { textScan = 1f; screenTexts = FindObjectsByType<TMP_Text>(FindObjectsInactive.Exclude); }
+            foreach (var t in screenTexts)
+            {
+                if (!t) continue;
+                string cur = t.text;
+                if (cur != null && cur.Contains(OldWarning)) t.text = cur.Replace(OldWarning, NewWarning);
             }
         }
 
@@ -116,12 +167,31 @@ namespace Houston.P1
             if (flickPhase == 0) nextFlicker = Time.time + .4f;   // 쿵 직후 전등이 지지직 깜빡이다 꺼진다
         }
 
+        // 막힌 좌표로 이동: 경고가 먼저 울리고 2초 뒤에 부딪힌다 (경고 중에 또 막혀도 처음 순서대로)
+        void StartWarning()
+        {
+            if (impactDue > 0f) return;
+            LastHit = warnAt = Time.time;   // 숨이 경고 때부터 가빠진다
+            impactDue = warnAt + WarnLead;
+            Play(warnVoice, .9f);
+            voiceAgain = warnVoice ? warnAt + warnVoice.length + .1f : -1f;
+            if (voiceAgain > impactDue - .2f) voiceAgain = -1f;
+        }
+
+        // 소행성·위험 구역 충돌: 기체 전체가 울리는 묵직한 쿵 소리, 화면이 세게 흔들리고, 불꽃이 튀고, 조명이 잠깐 꺼지고, 화면 가장자리가 붉게 번쩍인다
         void SmallHit()
         {
-            LastHit = Time.time;
-            Play(bang, .35f, Random.Range(.9f, 1.15f));
+            LastHit = hitAt = Time.time;
+            Play(crash, .9f, Random.Range(.95f, 1.03f));   // 예전 쿵(금속 울림이 섞인 소리)은 충돌에는 안 쓴다
             if (steam.Length > 0) { var p = steam[Random.Range(0, steam.Length)]; if (p) p.Emit(45); Play(hissBurst, .2f); }
-            staticLeft = .6f;
+            if (sparks)
+            {
+                sparks.transform.position = SparkSpot();
+                sparks.Emit(Calm ? 25 : 70);
+            }
+            var shake = GetComponent<P1ShipFloat>();
+            if (shake) shake.Impact(1f);
+            staticLeft = .9f;
         }
 
         void Steam(P1MissionState s)
@@ -163,7 +233,7 @@ namespace Houston.P1
         {
             var kb = Keyboard.current;
             if (kb == null) return;
-            if (kb.f5Key.wasPressedThisFrame) { SmallHit(); Note("F5: 충돌 연출"); }
+            if (kb.f5Key.wasPressedThisFrame) { StartWarning(); Note("F5: 충돌 연출 (경고 → 2초 뒤 쿵)"); }
             if (kb.f6Key.wasPressedThisFrame) { StartFlicker(); Note("F6: 전등 깜빡임"); }
             if (kb.f8Key.wasPressedThisFrame || kb.f9Key.wasPressedThisFrame || kb.f10Key.wasPressedThisFrame) hintUntil = Time.time + 4f;   // 켜고 끄기는 P1ShipFloat·P1ShipSounds·P1DarkMood가 한다
             if (kb.f7Key.wasPressedThisFrame)
@@ -366,12 +436,15 @@ namespace Houston.P1
             roomLights = typeof(P1ShipAtmosphere).GetField("lights", Private)?.GetValue(atmos) as Light[] ?? new Light[0];
             nextFlicker = Time.time + Random.Range(15f, 25f);
             hissBurst = MakeHiss(1.4f, true); hissLoop = MakeHiss(2f, false);
+            crash = MakeCrash();
+            warnVoice = Resources.Load<AudioClip>("Audio/SFX_P1_CollisionWarn");
             sfx = gameObject.AddComponent<AudioSource>();
             sfx.playOnAwake = false; sfx.spatialBlend = 0f;
 
 
             SetupScreen();
             SetupSteam();
+            SetupHitFx();
 
             var s = mission.State;
             wasAlarm = s.EmergencyAlarm; lastMsg = s.Message ?? "";
@@ -388,6 +461,73 @@ namespace Houston.P1
             noisePx = new Color32[96 * 60];
             noise = Overlay(photo.transform, "HullStatic", noiseTex);
             noise.enabled = false;
+        }
+
+        // 불꽃은 플레이어 눈에 보이는 곳(화면 위쪽 어딘가의 벽·패널)에서 튄다
+        Vector3 SparkSpot()
+        {
+            var cam = Camera.main;
+            if (cam)
+            {
+                for (int i = 0; i < 6; i++)
+                {
+                    var ray = cam.ViewportPointToRay(new Vector3(Random.Range(.2f, .8f), Random.Range(.55f, .85f), 0f));
+                    if (Physics.Raycast(ray, out var hit, 3f, ~0, QueryTriggerInteraction.Ignore) && hit.distance > .3f) return hit.point + hit.normal * .02f;
+                }
+                return cam.transform.position + cam.transform.forward * 1.2f + cam.transform.up * .45f + cam.transform.right * Random.Range(-.4f, .4f);
+            }
+            return pipeTops.Length > 0 ? pipeTops[0] : transform.position;
+        }
+
+        void SetupHitFx()
+        {
+            // 화면 가장자리가 붉게: 가운데는 비고 바깥으로 갈수록 진한 둥근 테
+            const int N = 64;
+            var tex = new Texture2D(N, N, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            var px = new Color32[N * N];
+            for (int y = 0; y < N; y++)
+                for (int x = 0; x < N; x++)
+                {
+                    float dx = (x + .5f) / N * 2 - 1, dy = (y + .5f) / N * 2 - 1;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy) / 1.2f;
+                    float a = .1f + .9f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.35f, 1f, r));
+                    px[y * N + x] = new Color32(255, 255, 255, (byte)(a * 255));
+                }
+            tex.SetPixels32(px); tex.Apply(false);
+            var cv = new GameObject("HullHitFlash", typeof(Canvas)).GetComponent<Canvas>();
+            cv.transform.SetParent(transform, false);
+            cv.renderMode = RenderMode.ScreenSpaceOverlay; cv.sortingOrder = 400;
+            redFlash = Overlay(cv.transform, "RedEdge", tex);
+            redFlash.enabled = false;
+
+            // 불꽃: 작고 밝은 주황 점이 튀어 떨어진다
+            var go = new GameObject("HullSparks");
+            go.transform.SetParent(transform, false);
+            go.transform.rotation = Quaternion.LookRotation(Vector3.down);
+            sparks = go.AddComponent<ParticleSystem>();
+            sparks.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = sparks.main;
+            main.loop = false; main.playOnAwake = false;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(.35f, .9f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(1.2f, 3.2f);
+            main.startSize = new ParticleSystem.MinMaxCurve(.012f, .03f);
+            main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, .9f, .6f, 1f), new Color(1f, .6f, .25f, 1f));
+            main.gravityModifier = 1.2f;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = 300;
+            var em = sparks.emission; em.rateOverTime = 0f;
+            var sh = sparks.shape; sh.shapeType = ParticleSystemShapeType.Cone; sh.angle = 70f; sh.radius = .03f;
+            var col = sparks.colorOverLifetime; col.enabled = true;
+            var g = new Gradient();
+            g.SetKeys(new[] { new GradientColorKey(Color.white, 0), new GradientColorKey(new Color(1f, .4f, .1f), 1) },
+                      new[] { new GradientAlphaKey(1, 0), new GradientAlphaKey(1, .5f), new GradientAlphaKey(0, 1) });
+            col.color = g;
+            var r2 = go.GetComponent<ParticleSystemRenderer>();
+            var m = SoftMaterial();
+            if (m && m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", new Color(5f, 2.6f, .9f, 1f));   // 블룸이 걸리게 밝게 (입자 색은 1을 못 넘는다)
+            r2.sharedMaterial = m; r2.renderMode = ParticleSystemRenderMode.Stretch; r2.velocityScale = .06f; r2.lengthScale = 1.5f;
+            r2.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r2.receiveShadows = false;
+            sparks.Play();
         }
 
         static RawImage Overlay(Transform parent, string name, Texture tex)
@@ -533,6 +673,36 @@ namespace Houston.P1
                 d[i] = thud + crunch + ring * Mathf.Min(1f, t * 60f);
             }
             return Clip("HullBang", d);
+        }
+
+        // 쿵! 기체 전체가 울리는 묵직한 충돌음: 낮게 꺼지는 쿵 + 선체가 웅웅 떠는 울림 + 우르릉 진동.
+        // 높은 금속성 소리(끼리릭)는 넣지 않는다. 노트북 스피커에서도 느껴지도록 낮은 소리를 살짝 찌그러뜨려 배음을 만든다
+        static AudioClip MakeCrash()
+        {
+            int n = (int)(Rate * 2.6f);
+            var d = new float[n];
+            var rng = new System.Random(11);
+            float lp = 0f, rumble = 0f, ph1 = 0f, ph2 = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                float t = (float)i / Rate;
+                float w = (float)rng.NextDouble() * 2 - 1;
+                lp += (w - lp) * .08f;            // 둔탁한 "퍽" (높은 소리는 걸러 냄)
+                rumble += (w - rumble) * .006f;   // 아주 낮은 우르릉
+                // 주된 쿵: 95Hz에서 42Hz로 떨어지며 꺼진다 + 한 옥타브 위 몸통
+                ph1 += 2 * Mathf.PI * Mathf.Lerp(95f, 42f, Mathf.Clamp01(t * 2.5f)) / Rate;
+                ph2 += 2 * Mathf.PI * Mathf.Lerp(150f, 80f, Mathf.Clamp01(t * 3f)) / Rate;
+                float thump = lp * 3.2f * Mathf.Exp(-t * 22f);
+                float boom = Mathf.Sin(ph1) * Mathf.Exp(-t * 2.6f) * 1.1f + Mathf.Sin(ph2) * Mathf.Exp(-t * 5f) * .55f;
+                // 선체 울림: 낮은 음 셋이 서로 맥놀이하며 오래 웅웅 떤다 (0.25초 뒤 한 번 더 크게 떨림)
+                float shudder = 1f + .6f * Mathf.Exp(-Mathf.Pow((t - .28f) * 9f, 2f));
+                float hull = (Mathf.Sin(2 * Mathf.PI * 57f * t) + .7f * Mathf.Sin(2 * Mathf.PI * 61.5f * t) + .45f * Mathf.Sin(2 * Mathf.PI * 114f * t))
+                             * Mathf.Exp(-t * 1.5f) * Mathf.Min(1f, t * 20f) * .38f * shudder;
+                float rum = rumble * 14f * Mathf.Exp(-t * 1.7f) * Mathf.Min(1f, t * 30f);
+                float x = (thump + boom + hull + rum) * 1.6f;
+                d[i] = (float)System.Math.Tanh(x);   // 살짝 찌그러뜨려 작은 스피커에서도 묵직하게
+            }
+            return Clip("HullCrash", d);
         }
 
         // 증기가 새는 쉬익 (burst는 끝으로 갈수록 작아짐, loop는 그대로 반복)

@@ -9,6 +9,7 @@ namespace Houston.P1
     /// 화면에는 보이지만 클릭 위치·시점 조작·다른 연출 코드는 흔들리지 않은 카메라를 본다.
     /// 패널을 보고 있을 때는 글자가 읽히도록 작게, 정전 중에는 자세 제어가 멈춰 조금 더 크게 흔들린다.
     /// "화면 흔들림 줄이기"가 켜져 있으면 끈다. Test_Wonwoo_Horror 씬에 놓인 P1HullDamage가 실행 중에 붙인다. F8로 켜고 끈다.
+    /// 충돌하면 Impact()로 화면이 세게 덜컹 흔들린다 (F8과 상관없이. "화면 흔들림 줄이기"가 켜져 있으면 약하게).
     /// </summary>
     [DefaultExecutionOrder(32003)]
     public sealed class P1ShipFloat : MonoBehaviour
@@ -24,6 +25,16 @@ namespace Houston.P1
         float amount, seed;
         bool on = true, moved;
         Vector3 savedPos, shownPos; Quaternion savedRot, shownRot;
+        float kickLeft, kickTotal = 1f, kickPower, kickSeed;
+
+        // 충돌: 처음에 뒤로 확 밀렸다가 1.4초 동안 덜덜 떨리며 잦아든다
+        internal void Impact(float power = 1f)
+        {
+            float now = kickLeft > 0f ? kickPower * kickLeft / kickTotal : 0f;
+            kickPower = Mathf.Max(now, power);
+            kickTotal = kickLeft = 1.4f;   // 선체가 크게 울리며 오래 떤다
+            kickSeed = Random.value * 100f;
+        }
 
         void OnEnable()
         {
@@ -57,7 +68,14 @@ namespace Houston.P1
         void LateUpdate()
         {
             Restore();
-            if (amount <= .001f) return;
+            float k = 0f, u = 0f;
+            if (kickLeft > 0f && !HoustonPauseMenu.Paused)
+            {
+                kickLeft -= Time.deltaTime;
+                u = 1f - Mathf.Clamp01(kickLeft / kickTotal);                 // 0 → 1
+                k = kickPower * Mathf.Pow(1f - u, 1.5f) * (HoustonSettings.ReduceMotion ? .25f : 1f);
+            }
+            if (amount <= .001f && k <= .0001f) return;
             if (!cam || !cam.isActiveAndEnabled) cam = Camera.main;
             if (!cam) return;
             var tr = cam.transform;
@@ -65,6 +83,15 @@ namespace Houston.P1
             float t = Time.time * speed;
             var tilt = new Vector3(Wave(t, .61f, 1.13f, .09f) * pitch, Wave(t + 31f, .47f, .83f, .07f) * yaw, Wave(t + 77f, .53f, .97f, .08f) * roll) * amount;
             Vector3 offset = (Vector3.up * Wave(t + 13f, .74f, 1.31f, .11f) * heave + tr.right * Wave(t + 53f, .58f, 1.07f, .1f) * sway) * amount;
+            if (k > 0f)
+            {
+                // 빠르게 덜덜 (초당 약 20번) + 처음 0.1초 동안 뒤·아래로 확 밀림
+                float q = Time.time * 21f;
+                float N(float o) => (Mathf.PerlinNoise(q + o, kickSeed) - .5f) * 2f;
+                float jolt = Mathf.Clamp01(1f - u * 9f);
+                tilt += new Vector3(N(0f) * 7f + jolt * 5f, N(11f) * 3.5f, N(23f) * 9f) * k;
+                offset += (tr.right * N(37f) * .07f + Vector3.up * (N(51f) * .05f - jolt * .04f) - tr.forward * jolt * .07f) * k;
+            }
             tr.SetPositionAndRotation(savedPos + offset, savedRot * Quaternion.Euler(tilt));
             tr.GetPositionAndRotation(out shownPos, out shownRot);
             moved = true;
