@@ -1,0 +1,85 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 08f250f429a86e545a519dac4aa5c986, type: 3}
+  m_Name: HOUSTON_MainFlow
+  m_EditorClassIdentifier: Assembly-CSharp::Houston.SceneFlow.SceneFlowGraph
+  defaultState: []
+  nodes:
+  - id: MAIN_MENU
+    scenePath: Assets/_Project/Scenes/HoustonOpeningV2.unity
+    resetStateOnEnter: 1
+    entryAssignments: []
+    routes: []
+  - id: P1_GAME
+    scenePath: Assets/_Project/Scenes/P1_Cockpit_Final.unity
+    resetStateOnEnter: 0
+    entryAssignments: []
+    routes:
+    - displayName: 
+      enabled: 1
+      targetNode: P1_ENDING
+      trigger: 0
+      eventKey: "\tFINISH"
+      delaySeconds: 0
+      conditionMode: 0
+      conditions: []
+      assignments: []
+      useFade: 1
+      resetTimeScale: 1
+  - id: P2_GAME
+    scenePath: Assets/_Project/Scenes/P2_ControlRoom_Final.unity
+    resetStateOnEnter: 0
+    entryAssignments: []
+    routes:
+    - displayName: 
+      enabled: 1
+      targetNode: P2_ENDING
+      trigger: 0
+      eventKey: FINISH
+      delaySeconds: 0
+      conditionMode: 0
+      conditions: []
+      assignments: []
+      useFade: 1
+      resetTimeScale: 1
+  - id: P1_ENDING
+    scenePath: Assets/_Project/Ending/Scenes/Ending_P1.unity
+    resetStateOnEnter: 0
+    entryAssignments: []
+    routes:
+    - displayName: 
+      enabled: 1
+      targetNode: MAIN_MENU
+      trigger: 0
+      eventKey: RETURN_MENU
+      delaySeconds: 0
+      conditionMode: 0
+      conditions: []
+      assignments: []
+      useFade: 1
+      resetTimeScale: 1
+  - id: P2_ENDING
+    scenePath: Assets/_Project/Ending/Scenes/Ending_P2.unity
+    resetStateOnEnter: 0
+    entryAssignments: []
+    routes:
+    - displayName: 
+      enabled: 1
+      targetNode: MAIN_MENU
+      trigger: 0
+      eventKey: 
+      delaySeconds: 0
+      conditionMode: 0
+      conditions: []
+      assignments: []
+      useFade: 1
+      resetTimeScale: 1

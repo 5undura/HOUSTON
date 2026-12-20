@@ -55,17 +55,10 @@ namespace Houston
         string[] pages;
         string header;
         int page, shown;
-        float wait, age, left, briefingDelayLeft;
-        bool leaving, done, briefingPending, briefingOverlayVisible;
+        float wait, age, left;
+        bool leaving, done;
         CanvasGroup group, text;
         Text body, count;
-        Texture2D briefingTexture;
-        Canvas briefingCanvas;
-        Sprite briefingSprite;
-        Behaviour pilotControls;
-        bool controlsWereEnabled, hadCursorState;
-        CursorLockMode previousCursorLock;
-        bool previousCursorVisible;
         Behaviour title;          // 인트로 동안 멈춰 둘 제목 화면
         HoustonPauseMenu menu;
         Func<bool> guard;
@@ -84,35 +77,21 @@ namespace Houston
         {
             SceneManager.sceneLoaded -= OnLoaded;
             SceneManager.sceneLoaded += OnLoaded;
-            var scene = SceneManager.GetActiveScene();
-            last = scene.name;
-            if (!Application.isBatchMode && IsP1BriefingScene(scene.name) && FindAnyObjectByType<P1BasicControls>())
-                StartIntro(scene, true);
+            last = SceneManager.GetActiveScene().name;
         }
 
         static void OnLoaded(Scene s, LoadSceneMode m)
         {
-            bool fromBoot = last == Boot;
+            bool fromBoot = last == Boot || last == "HoustonOpeningV2" || last == "HoustonOpening";
             last = s.name;
-            if (Application.isBatchMode) return;
+            if (!fromBoot) return;
             bool pilot = FindAnyObjectByType<P1BasicControls>();
-            bool control = FindAnyObjectByType<P2GameFlow>();
-            if (!fromBoot && (!pilot || !IsP1BriefingScene(s.name))) return;
-            if (!pilot && !control) return;
-            StartIntro(s, pilot);
-        }
-
-        static bool IsP1BriefingScene(string name) => name == "P1_Cockpit" || name == "Test_AYeon";
-
-        static void StartIntro(Scene scene, bool pilot)
-        {
-            if (FindAnyObjectByType<HoustonIntro>()) return;
+            if (!pilot && !FindAnyObjectByType<P2GameFlow>()) return;
             var go = new GameObject("HOUSTON_Intro");
-            SceneManager.MoveGameObjectToScene(go, scene);
+            SceneManager.MoveGameObjectToScene(go, s);
             var intro = go.AddComponent<HoustonIntro>();
             intro.pages = pilot ? Pilot : Control;
             intro.header = pilot ? PilotHeader : ControlHeader;
-            if (pilot) intro.briefingTexture = Resources.Load<Texture2D>("P1/Briefing/HOUSTON_MissionBriefing");
             intro.Build();
         }
 
@@ -134,53 +113,6 @@ namespace Houston
             count = Line(c, "Count", 0.12f, 0.18f, "", 18, HoustonUI.PhosphorDim, TextAnchor.MiddleLeft, font);
             Line(c, "Keys", 0.12f, 0.18f, "클릭  다음      K  건너뛰기", 18, HoustonUI.PhosphorDim, TextAnchor.MiddleRight, font);
             Open(0);
-        }
-
-        void OpenBriefingOverlay()
-        {
-            if (!briefingTexture) return;
-            briefingOverlayVisible = true;
-            pilotControls = FindAnyObjectByType<P1BasicControls>();
-            if (pilotControls)
-            {
-                controlsWereEnabled = pilotControls.enabled;
-                pilotControls.enabled = false;
-            }
-            previousCursorLock = Cursor.lockState;
-            previousCursorVisible = Cursor.visible;
-            hadCursorState = true;
-            Cursor.lockState = CursorLockMode.None;
-            Cursor.visible = true;
-
-            HoustonUI.EnsureEventSystem();
-            briefingCanvas = HoustonUI.Canvas("P1_MissionBriefing_UI", 190);
-            var root = briefingCanvas.transform;
-            HoustonUI.Fill(root, new Color(0f, 0f, 0f, 0.88f));
-
-            var imageObject = new GameObject("MissionBriefingImage", typeof(RectTransform), typeof(Image));
-            imageObject.transform.SetParent(root, false);
-            var rect = imageObject.GetComponent<RectTransform>();
-            rect.anchorMin = Vector2.zero; rect.anchorMax = Vector2.one; rect.offsetMin = rect.offsetMax = Vector2.zero;
-            briefingSprite = Sprite.Create(briefingTexture, new Rect(0f, 0f, briefingTexture.width, briefingTexture.height), new Vector2(0.5f, 0.5f));
-            var image = imageObject.GetComponent<Image>(); image.sprite = briefingSprite; image.preserveAspect = true; image.raycastTarget = false;
-
-            HoustonUI.Button(root, "\uBB38\uC11C \uB2EB\uAE30  [X]", new Vector2(470f, -300f), new Vector2(220f, 58f), 20, CloseBriefingOverlay);
-        }
-
-        void CloseBriefingOverlay()
-        {
-            if (!briefingOverlayVisible) return;
-            briefingOverlayVisible = false;
-            if (briefingCanvas) Destroy(briefingCanvas.gameObject);
-            if (briefingSprite) Destroy(briefingSprite);
-            if (pilotControls) pilotControls.enabled = controlsWereEnabled;
-            if (hadCursorState)
-            {
-                Cursor.lockState = previousCursorLock;
-                Cursor.visible = previousCursorVisible;
-            }
-            done = true;
-            Destroy(gameObject);
         }
 
         static Text Line(Transform c, string name, float y0, float y1, string s, int size, Color color, TextAnchor align, Font font)
@@ -220,31 +152,7 @@ namespace Houston
                 left += dt;
                 text.alpha = 1f - left / TextFadeSeconds;
                 group.alpha = 1f - (left - DarkSeconds) / FadeSeconds;
-                if (left >= DarkSeconds + FadeSeconds)
-                {
-                    leaving = false;
-                    group.alpha = 0f;
-                    if (briefingTexture) { briefingPending = true; briefingDelayLeft = 0.65f; }
-                    else { done = true; Destroy(gameObject); }
-                }
-                return;
-            }
-
-            if (briefingPending)
-            {
-                briefingDelayLeft -= dt;
-                if (briefingDelayLeft <= 0f)
-                {
-                    briefingPending = false;
-                    OpenBriefingOverlay();
-                }
-                return;
-            }
-
-            if (briefingOverlayVisible)
-            {
-                var overlayKeyboard = Keyboard.current;
-                if (overlayKeyboard != null && overlayKeyboard.escapeKey.wasPressedThisFrame) CloseBriefingOverlay();
+                if (left >= DarkSeconds + FadeSeconds) { done = true; Destroy(gameObject); }
                 return;
             }
 
