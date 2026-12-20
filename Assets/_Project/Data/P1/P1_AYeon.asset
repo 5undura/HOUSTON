@@ -16,7 +16,7 @@ MonoBehaviour:
     useAYeonRules: 1
     navigationSpeed: 150
     precisionSite: 1
-    surveyCode: A4402
+    surveyCode: A44202
     planetASites:
     - label: 01 CRATERS
       column: 3

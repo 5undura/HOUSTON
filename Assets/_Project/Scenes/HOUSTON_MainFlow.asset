@@ -28,7 +28,7 @@ MonoBehaviour:
       enabled: 1
       targetNode: P1_ENDING
       trigger: 0
-      eventKey: "\tFINISH"
+      eventKey: FINISH
       delaySeconds: 0
       conditionMode: 0
       conditions: []

@@ -561,8 +561,8 @@ namespace Houston.P1.EditorTests
                             Press("Button_Shoot");Press("Button_Scan");
                             mission.AdvanceScan(true,4f);Check(SurveyScreenText().Contains("\uC815\uBC00 \uC2A4\uCE94 \uC911"),"hold shown");
                             mission.AdvanceScan(true,6f);
-                            Check(s.PrecisionDone && s.SurveyLog.Contains("0.94 G") && s.SurveyLog.Contains("RADIATION : LOW") && s.SurveyLog.Contains("ID CODE : A4402"),"precision scan A4402");
-                            CheckObservation(s,"A-02","C-8","A4402",true);
+                            Check(s.PrecisionDone && s.SurveyLog.Contains("0.94 G") && s.SurveyLog.Contains("RADIATION : LOW") && s.SurveyLog.Contains("ID CODE : A44202"),"precision scan A44202");
+                            CheckObservation(s,"A-02","C-8","A44202",true);
                         }
                         else
                         {

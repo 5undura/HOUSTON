@@ -321,6 +321,9 @@ MonoBehaviour:
   verticalResolution:
     m_OverrideState: 1
     m_Value: 240
+  smoothPixels:
+    m_OverrideState: 1
+    m_Value: 0
   colorBits:
     m_OverrideState: 1
     m_Value: 5
