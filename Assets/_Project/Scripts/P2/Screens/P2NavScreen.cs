@@ -8,8 +8,8 @@ namespace Houston.P2
     /// 남서쪽 큰 CRT: 항로 내비게이션. 노션 SEQ03(P1 좌표 입력 → 경로·목적지 좌표), SEQ05(충돌 경고 → 경로 새로고침 → 새 좌표).
     /// SEQ05(행성 A 탐사 결과): 터미널에서 결과를 보면 목적지가 행성 B 좌표로 바뀐다.
     /// 충돌 경고는 TriggerCollisionAlert()로 켠다 (나중에 진행 코드가 부를 자리. 개발 중에는 화면을 보고 F9).
-    /// 확정안(12/13) 단계: 0 = C-2 입력 → 행성 A E-4 + 탐사 후보 / 1 = 행성 A 탐사 뒤 이탈 좌표 D-4 입력 → 우회 경로·행성 B F-5
-    /// / 2 = SX3852 조회 뒤 탐사 식별 코드 A44202·B447D1 입력 → 비상 귀환 경유지 G-5·E-4·B-1
+    /// 확정안 v3.0 단계 (10×10 지도): 0 = B-2 입력 → 행성 A C-6 + 탐사 후보 / 1 = 행성 A 탐사 뒤 이탈 좌표 F-6 입력 → 우회 경로·행성 B H-7
+    /// / 2 = SX3852 조회 뒤 탐사 식별 코드 A44202·B447D1 입력 → 비상 귀환 경유지 C-6 (그 뒤 지구 A-1까지 자동)
     /// </summary>
     public sealed class P2NavScreen : P2ScreenSurface
     {
@@ -19,10 +19,13 @@ namespace Houston.P2
         [Tooltip("UI_P2_Screen_NavInput_02 - E-07 탐사 코드 입력 단계 틀")] public Texture codesFrame;
         [Tooltip("UI_P2_Screen_StarMap_01")] public Texture routeFrame;
         [Tooltip("UI_P2_Screen_NavAlert_01")] public Texture alertFrame;
-        [Tooltip("UI_P2_Screen_AsteroidChart_01 — 확정안 SEQ03: C-2 입력 뒤 소행성대 지도(18칸)로 조종사 안내")] public Texture asteroidFrame;
+        [Tooltip("UI_P2_Screen_AsteroidChart_01 — 확정안 SEQ03: B-2 입력 뒤 소행성대 지도(10×10, 33칸)로 조종사 안내")] public Texture asteroidFrame;
 
         public Mode Current { get; private set; } = Mode.Input;
-        RawImage bg, hintCover;
+        // 지도 그림(build_p2_nav_map_v3.py)의 OX, OY, CS와 같은 값
+        const int MapX = 30, MapY = 14, MapCell = 20, MapSize = 10;
+        RawImage bg, hintCover, pilotMark;
+        P2NavIdle idle;   // 좌표 입력 대기 화면의 움직이는 부분
         Text inputText, message, routeText, alertText, hint;
         string input = "", pilot = "";
         bool revised, awaitingPos;   // awaitingPos: 경로 새로고침에 P1 현재 좌표가 필요 (퍼즐: P1에게 물어봐야 함)
@@ -42,15 +45,29 @@ namespace Houston.P2
         protected override void BuildContent()
         {
             bg = AddBackground(inputFrame);
+            idle = P2NavIdle.Create(Root, UIFont);
             inputText = AddText("", 146, 111, 200, 12, 8, Green);
             message = AddText("", 8, 200, 432, 12, 7, Amber);
-            routeText = AddText("", 272, 151, 168, 76, 7, Green);   // "ROUTE" 제목 글자 아래부터
+            routeText = AddText("", 247, 98, 196, 128, 7, Green);   // 지도 범례 아래 칸
             routeText.lineSpacing = 0.85f; routeText.verticalOverflow = VerticalWrapMode.Overflow;
             alertText = AddText("", 140, 126, 292, 24, 7, White);
             // 틀 그림 아래쪽에 이미 글자가 있어 겹쳐 뭉개졌음 (2026-12-18 QA) → 안내가 있을 때만 바탕색 띠로 덮는다
             hintCover = AddImage(Texture2D.whiteTexture, 4, 213, 440, 17);
             hint = AddText("", 8, 218, 432, 12, 7, Dim);
+            pilotMark = AddImage(Texture2D.whiteTexture, 0, 0, 10, 10);
+            pilotMark.color = Amber; pilotMark.enabled = false;
             SetMode(Mode.Input);
+        }
+
+        // 이탈 뒤 지도에 조종사 구역을 깜빡이는 점으로 (출발·행성은 지도 그림에 이미 있음)
+        void ShowPilotMark()
+        {
+            if (!pilotMark) return;
+            string n = P2ScreenData.Normalize(pilot);
+            int col = n.Length > 1 ? n[0] - 'A' : -1;
+            bool ok = int.TryParse(n.Length > 1 ? n.Substring(1) : "", out int row) && col >= 0 && col < MapSize && row >= 1 && row <= MapSize;
+            pilotMark.enabled = ok && blinkPhase == 0 && Current == Mode.Route && phase == 1;
+            if (pilotMark.enabled) Place(pilotMark.rectTransform, MapX + col * MapCell + 6, MapY + (MapSize - row) * MapCell + 6, 10, 10);
         }
 
         void OnEnable()
@@ -179,7 +196,7 @@ namespace Houston.P2
             SetMode(Mode.Alert);
         }
 
-        // 조종사 화면엔 구역(C-2)과 X/Y 숫자가 같이 떠서 숫자를 넣는 일이 있었음 (2026-12-20 플레이테스트)
+        // 조종사 화면엔 구역(B-2)과 X/Y 숫자가 같이 떠서 숫자를 넣는 일이 있었음 (2026-12-20 플레이테스트)
         static bool IsSector(string v) => System.Text.RegularExpressions.Regex.IsMatch(v.Trim().ToUpperInvariant(), @"^[A-Z]\s*-?\s*\d{1,2}$");
 
         void SubmitDrifted()
@@ -215,6 +232,7 @@ namespace Houston.P2
             }
             if (Application.isPlaying && Focused) P2Sfx.Play(m == Mode.Alert ? P2Sfx.Kind.Error : P2Sfx.Kind.Enter, 0.6f);
             bg.texture = m == Mode.Input ? (phase == 2 && codesFrame ? codesFrame : inputFrame) : m == Mode.Route ? (phase == 0 && asteroidFrame ? asteroidFrame : routeFrame) : alertFrame;
+            idle.gameObject.SetActive(m == Mode.Input && phase != 2);
             message.text = "";
             Refresh();
         }
@@ -226,6 +244,7 @@ namespace Houston.P2
             inputText.text = Current == Mode.Input ? input + (cursor ? "_" : "") : "";
             routeText.text = "";
             alertText.text = "";
+            ShowPilotMark();
             switch (Current)
             {
                 case Mode.Input:

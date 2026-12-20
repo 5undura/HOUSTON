@@ -534,3 +534,4 @@ if __name__ == "__main__":
     os.makedirs(out, exist_ok=True)
     only_frames = len(sys.argv) > 2 and sys.argv[2] == "frames"
     for f in (FRAMES if only_frames else (admin_terminal, health_status, nav_map, status_board) + FRAMES): f(out)
+    import build_p2_nav_map_v3; build_p2_nav_map_v3.build(out)   # 2026-12-20 v3.0: 지도 두 장은 10×10 새 그림이 덮는다

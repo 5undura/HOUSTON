@@ -12,7 +12,7 @@ namespace Houston.P1
     /// 엔딩 화면 자체는 P1WorldScreens가 그리고, 여기서는 그 위에 버튼만 얹는다.
     /// Test_AYeon에서는 충돌한 구간에 따라 재시작 지점을 표시한다.
     /// </summary>
-    public sealed class P1EndingMenu : MonoBehaviour
+    public sealed class P1RetryMenu : MonoBehaviour
     {
         const float Delay = 2.5f;   // 엔딩 글자가 다 나온 다음
 
@@ -40,8 +40,8 @@ namespace Houston.P1
         static void Attach()
         {
             var mission = FindAnyObjectByType<P1Mission>();
-            if (!mission || !FindAnyObjectByType<P1BasicControls>() || mission.GetComponent<P1EndingMenu>()) return;
-            mission.gameObject.AddComponent<P1EndingMenu>().mission = mission;
+            if (!mission || !FindAnyObjectByType<P1BasicControls>() || mission.GetComponent<P1RetryMenu>()) return;
+            mission.gameObject.AddComponent<P1RetryMenu>().mission = mission;
         }
 
         void Update()
@@ -56,11 +56,6 @@ namespace Houston.P1
                 since = 0f;
                 if (group && group.gameObject.activeSelf) group.gameObject.SetActive(false);
                 return;
-            }
-            if (s.Ending == P1Ending.Returned)
-            {
-                var home = GetComponent<P1Homecoming>();
-                if (!home || !home.EndingComplete) return;
             }
             since += Time.deltaTime;
             if (since < Delay) return;
@@ -81,12 +76,12 @@ namespace Houston.P1
 
         // 확정안: 비상 귀환(SEQ08) 중 실패하면 F-5에서 다시. 예전 전력 퍼즐(Emergency)도 그대로 지원
         bool CanRetry(P1MissionState s) => (s.CanRetryImpact || last == P1Stage.Emergency || last == P1Stage.EmergencyRoute) &&
-            s.Ending != P1Ending.Returned && ShownEnding != null && Loads != null;
+            ShownEnding != null && Loads != null;
 
         void Build()
         {
             HoustonUI.EnsureEventSystem();
-            var canvas = HoustonUI.Canvas("P1_EndingMenu", 50, transform);   // 엔딩(5) 위, 일시정지(200) 아래
+            var canvas = HoustonUI.Canvas("P1_RetryMenu", 50, transform);   // 엔딩(5) 위, 일시정지(200) 아래
             group = canvas.gameObject.AddComponent<CanvasGroup>();
             var row = HoustonUI.Rect(canvas.transform, "Buttons", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-460f, -250f), new Vector2(460f, -190f));
             var layout = row.gameObject.AddComponent<HorizontalLayoutGroup>();
@@ -94,7 +89,7 @@ namespace Houston.P1
             layout.childControlWidth = layout.childControlHeight = false; layout.childForceExpandWidth = layout.childForceExpandHeight = false;
             retry = Button(row, "비상 귀환부터 다시", Retry);
             Button(row, "처음부터", RestartScene);
-            Button(row, "시작 화면으로", () => SceneManager.LoadScene("Boot"));
+            Button(row, "시작 화면으로", () => SceneManager.LoadScene("HoustonOpeningV2"));
             canvas.gameObject.SetActive(false);
         }
 

@@ -5018,7 +5018,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 4f2361bb9adfbd54094d3c516c21e330, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Houston.OpeningV2.HoustonCinematicOpeningManager
-  pilotScenePath: Assets/_Project/Scenes/Boot.unity
+  pilotScenePath: Assets/_Project/Scenes/P1_Cockpit.unity
   controlScenePath: Assets/_Project/Scenes/P2_ControlRoom.unity
   titleOverride: {fileID: 2800000, guid: 11e7b040f45faa84086fbf949946f434, type: 3}
   briefingOverride: {fileID: 0}

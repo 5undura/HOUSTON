@@ -146,17 +146,18 @@ def personal_note():
     im, rng = paper(W, H, 74, base=(230, 224, 200), stains=4); d = ImageDraw.Draw(im)
     for y in range(80, H - 30, 34): d.line([(24, y), (W - 24, y)], fill=(170, 186, 200), width=1)
     d.line([(64, 0), (64, H)], fill=(200, 120, 120), width=1)
+    import clue_fonts   # 손글씨 = 동해독도 (2026-12-20)
     lines = ["5월 9일", "", "오늘 마지막으로 남은 정비사도 안 일어났다.",
              "이제 관제실엔 나 혼자다.", "",
              "HX-21 신호는 석 달째 없다.", "그래도 콘솔은 끄지 않는다.",
              "너는 늘 늦게 대답했으니까.", "",
              "돌아오면 같이 라디오 고치자.", "약속했잖아.", "",
-             "숨이 차서 말이 안 나오면", "적어서라도 알려 줄게.", "                    — 휴스턴"]
+             "숨이 차서 말이 안 나오면", "적어서라도 알려 줄게.", "                              - 휴스턴"]
     y = 50
     for t in lines:
         if t:
-            ln = Image.new("RGBA", (W, 40), (0, 0, 0, 0)); ld = ImageDraw.Draw(ln)
-            ld.text((0, 4), t, font=f(21, MED), fill=(40, 44, 96, 235))
+            ln = Image.new("RGBA", (W, 40), (0, 0, 0, 0)); ld = ImageDraw.ImageDraw(ln)
+            ld.text((0, 2), t, font=clue_fonts.hand(35), fill=(34, 36, 70, 245))
             ln = ln.rotate(rng.uniform(-1.6, 1.2), resample=Image.BICUBIC)
             im.paste(ln, (78 + int(rng.uniform(-3, 3)), y), ln)
         y += 34
@@ -199,6 +200,7 @@ def ship_plan():
     for code, (px, py), lab in (("R-1", (x0 + 70, y1 - 60), "생명 유지"), ("R-3", (mx + 60, y1 + 0), "항법 버스"),
                                 ("R-5", (x1 - 90, y0 + 50), "통신")):
         d.rectangle([px - 14, py - 10, px + 14, py + 10], outline=(240, 200, 120), width=3)
+        if code == "R-3": py += 18   # 선체 선과 겹치지 않게
         d.text((px + 20, py - 12), code, font=f(18, BOLD), fill=(240, 200, 120))
         d.text((px + 20, py + 9), lab, font=f(13), fill=(240, 200, 120))
     d.line([(mx + 60, y1 + 10), (mx + 60, H - 70)], fill=(240, 200, 120), width=1)
@@ -286,7 +288,7 @@ def vessel_pair(pair, idx, seed):
                 ("패널", f"{'삼각' if ptype == 'tri' else '직사각'} {pcount}장"), ("안테나", "접시" if ant == "dish" else "고리")]
         for j, (a, b) in enumerate(rows):
             d.text((tx, y0 + 18 + j * 56), a, font=f(13), fill=BPD); d.text((tx, y0 + 36 + j * 56), b, font=f(19, BOLD), fill=BPL)
-    d.text((24, H - 30), "B-07 기록 보관  ·  사본", font=f(13), fill=BPD)
+    d.text((24, H - 24), "B-07 기록 보관  ·  사본", font=f(13), fill=BPD)
     return finish(im)
 
 

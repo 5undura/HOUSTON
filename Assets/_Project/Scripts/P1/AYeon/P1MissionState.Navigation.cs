@@ -123,7 +123,6 @@ namespace Houston.P1
                 if (automatic && step == leg && ++autoIndex == EarthRoute.Length)
                 {
                     AtEarth = true;
-                    fadeLeft = EngineFadeSeconds;
                     Message = "EARTH ORBIT A-1 - ENGINE SHUTDOWN";
                     return true;
                 }

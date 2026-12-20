@@ -27,7 +27,7 @@ namespace Houston.P1
 
         // 직전 상태
         bool errorRead, authorized, powered, wiring, wiringVerified, calibrated, powerReady, knobOne, outage, fusesOk;
-        bool scanned, photo, loggedA, loggedB, sync, committed, rebooted, atEarth, stable;
+        bool scanned, photo, loggedA, loggedB, sync, committed, rebooted, atEarth;
         P1Recovery recovery;
         P1Stage stage;
 
@@ -83,7 +83,6 @@ namespace Houston.P1
             Check(ref sync, s.SyncArmed, system, "동기화");
             Check(ref committed, s.Committed, system, "전력 확정");
             Check(ref rebooted, s.Rebooted, system, "재부팅", true);
-            Check(ref stable, s.ControlStable, nav, "제어 안정");
             Check(ref atEarth, s.AtEarth, nav, "지구 도착", true);
             // 단계가 넘어갈 때 (행성 궤도 도착은 항법 화면 줄이 이미 삐 소리로 알린다)
             if (s.Stage != stage)
@@ -299,7 +298,7 @@ namespace Houston.P1
             errorRead = s.ErrorRead; authorized = s.Authorized; powered = s.PanelPowered; wiring = s.WiringDone; wiringVerified = s.WiringVerified;
             calibrated = s.Calibrated; powerReady = s.PowerReady; knobOne = s.KnobStepOneDone; outage = s.Outage; recovery = s.Recovery;
             fusesOk = s.Fuse(0) && s.Fuse(1); scanned = s.Scanned; photo = s.HasPhoto; loggedA = s.PrecisionDone; loggedB = s.LoggedB; sync = s.SyncArmed; committed = s.Committed;
-            rebooted = s.Rebooted; atEarth = s.AtEarth; stable = s.ControlStable; stage = s.Stage;
+            rebooted = s.Rebooted; atEarth = s.AtEarth; stage = s.Stage;
             ready = true;
             Debug.Log($"[HOUSTON P1] 완료 알림 시험판 켜짐 (화면 문구 {lines.Count}개, 패널 {(repair ? 1 : 0) + (cameraPanel ? 1 : 0) + (system ? 1 : 0) + (nav ? 1 : 0)}/4)");
         }

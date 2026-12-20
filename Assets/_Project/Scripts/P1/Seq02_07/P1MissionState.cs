@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 
 namespace Houston.P1
@@ -8,7 +8,7 @@ namespace Houston.P1
     // AutoReturn = 관제 승인 뒤 B-1까지 자동 귀환.
     public enum P1Stage { Location = 1, Diagnosis, FlightToA, SurveyA, CourseCorrection, SurveyB, Emergency, Ending, ReturnFault, EmergencyRoute, AutoReturn }
     public enum P1Direction { North, East, South, West }
-    public enum P1Ending { None, Returned, Overload, ContactLost }
+    public enum P1Ending { None, Overload, ContactLost }
 
     public sealed partial class P1MissionState
     {
@@ -30,7 +30,7 @@ namespace Houston.P1
         // 확정안 SEQ08: 관제 승인 뒤 자동 귀환 E-4→E-3→D-3→C-3→C-2→B-2→B-1
         private static readonly (int x, int y)[] AutoPath = { (5,3),(4,3),(3,3),(3,2),(2,2),(2,1) };
         public const int MaxHazards = 3;
-        public const float AutoStepSeconds = .8f, AutoPauseSeconds = .25f, EngineFadeSeconds = 2.5f, FaultSeconds = 3f;
+        public const float AutoStepSeconds = .8f, AutoPauseSeconds = .25f, FaultSeconds = 3f;
         private readonly P1Scenario scenario;
         private readonly int[] wires = { 4, 1, 2, 0, 0, 0 };
         // Notion SEQ02 (manual R-3): power button, then blue 3 / yellow 1 / red 2 / orange 5.
@@ -47,7 +47,7 @@ namespace Houston.P1
         private int repairSteps;
         private float moveTotal = MoveSeconds;
         // SEQ07~08
-        private float faultLeft, joltLeft, joltTotal = 1f, joltPower, boostLeft, autoWait, fadeLeft;
+        private float faultLeft, joltLeft, joltTotal = 1f, joltPower, boostLeft, autoWait;
         private int autoIndex;
         private string sector = "--";
         private float remaining, elapsed;
@@ -97,15 +97,6 @@ namespace Houston.P1
         public int Hazards { get; private set; }
         public bool AwaitingApproval => Stage == P1Stage.EmergencyRoute && Rebooted;
         public bool AtEarth { get; private set; }
-        // P2 runs independently. Only the pilot can acknowledge the post-treatment radio reply.
-        public bool ControlStable { get; private set; }
-        public string CrewReport => ControlStable
-            ? "PILOT STATUS: ALIVE\nCONTROL STATUS: STABLE\nMISSION: COMPLETE\nCOLONIZATION DATA: SECURED"
-            : "";
-        public void ConfirmControlStable()
-        {
-            if (Ending == P1Ending.Returned) ControlStable = true;
-        }
         /// <summary>SX3852 경고음·붉은 경고등 (SEQ07 귀환 가동 ~ SEQ08 E-4 도착까지).</summary>
         public bool EmergencyAlarm => (Stage == P1Stage.ReturnFault || Stage == P1Stage.EmergencyRoute) && !Waypoint2Done;
         /// <summary>순간 흔들림 세기(미터). 귀환 가동·경유지 통과 때 잠깐.</summary>
@@ -138,8 +129,6 @@ namespace Houston.P1
             Stage == P1Stage.AutoReturn ? (AtEarth ? $"EARTH ORBIT {EarthSector}\nENGINE SHUTDOWN" : $"RETURN AUTHORIZED\nAUTO RETURN TO {EarthSector}\nSECTOR {sector}") : null;
         /// <summary>엔딩 화면 문구 (확정안 SEQ09).</summary>
         public string EndingText =>
-            Ending == P1Ending.Returned ? (AYeon ? "EARTH RETURN CONFIRMED\nP1 EXPEDITION RECORD READY" :
-                "MISSION HOUSTON\nPILOT RETURNED\nHABITABLE PLANET DISCOVERED\nMISSION SUCCESS") :
             Ending == P1Ending.Overload ? "PILOT SIGNAL LOST" :
             Ending == P1Ending.ContactLost ? "CONTROL SIGNAL LOST" : "";
         public P1Direction Heading { get; private set; } = P1Direction.North;
@@ -489,7 +478,9 @@ namespace Houston.P1
                 if (!SyncArmed) { Message = "COMMIT LOADS AND CONFIRM UPLINK"; return; }
                 if (elapsed < scenario.countdownSeconds) { SyncArmed = false; Message = "EARLY - CONFIRM UPLINK AGAIN"; return; }
                 SetSector(2, 1);
-                Finish(P1Ending.Returned, "01 - RETURNED TO EARTH");
+                AtEarth = true;
+                Stage = P1Stage.AutoReturn;
+                Message = "EARTH ORBIT " + EarthSector + " - ENGINE SHUTDOWN";
             }
         }
 
@@ -829,13 +820,7 @@ namespace Houston.P1
 
         private bool TickAutoReturn(float seconds)
         {
-            if (AtEarth)
-            {
-                fadeLeft -= seconds;
-                if (fadeLeft > 0) return false;
-                Finish(P1Ending.Returned, "MISSION HOUSTON - MISSION SUCCESS");
-                return true;
-            }
+            if (AtEarth) return false;
             autoWait -= seconds;
             if (autoWait > 0 || autoIndex >= AutoPath.Length) return false;
             var next = AutoPath[autoIndex];
@@ -852,7 +837,6 @@ namespace Houston.P1
             autoWait = AutoPauseSeconds;
             if (autoIndex < AutoPath.Length) { Message = "AUTO RETURN IN TRANSIT"; return; }
             AtEarth = true;                    // 엔진 잦아듦
-            fadeLeft = EngineFadeSeconds;
             Message = "EARTH ORBIT B-1 - ENGINE SHUTDOWN";
         }
     }

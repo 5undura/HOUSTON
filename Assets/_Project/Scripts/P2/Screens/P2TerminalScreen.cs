@@ -467,7 +467,7 @@ namespace Houston.P2
 
         // 무전으로 불러 줄 값(좌표·코드·각도)과 "> 할 일" 줄은 주황으로
         static readonly System.Text.RegularExpressions.Regex Key = new System.Text.RegularExpressions.Regex(
-            @"(?<![A-Z0-9-])([A-H]-[1-9]\d?|[A-Z]{2}-\d{3,4}[A-Z]?|[A-Z]{1,2}\d{4,5}[A-Z0-9]?|\d{2,3}°)(?![A-Z0-9])");
+            @"(?<![A-Z0-9-])([A-J]-(?:10|[1-9])|[A-Z]{2}-\d{3,4}[A-Z]?|[A-Z]{1,2}\d{4,5}[A-Z0-9]?|\d{2,3}°)(?![A-Z0-9])");
         static string Highlight(string l)
         {
             if (l.Contains("<color")) return l;

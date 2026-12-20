@@ -4330,6 +4330,8 @@ GameObject:
   - component: {fileID: 279779204}
   - component: {fileID: 279779209}
   - component: {fileID: 279779208}
+  - component: {fileID: 279779210}
+  - component: {fileID: 279779211}
   m_Layer: 0
   m_Name: P2_Player
   m_TagString: Untagged
@@ -4345,14 +4347,14 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 279779191}
   serializedVersion: 2
-  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalRotation: {x: 0, y: 0.010148873, z: 0, w: 0.9999485}
+  m_LocalPosition: {x: -0.47074264, y: -0.120707035, z: 0.8036534}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 1424980129}
   m_Father: {fileID: 1327002179}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 1.163, z: 0}
 --- !u!114 &279779193
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -4828,6 +4830,90 @@ MonoBehaviour:
   volume: 0.18
   minimumMovementSpeed: 0.08
   teleportDistance: 1.5
+--- !u!114 &279779210
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 279779191}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 16abbae3969079344aee743d8028315e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::P2WakeUpSequence
+  playerController: {fileID: 279779198}
+  playerCamera: {fileID: 1430748597}
+  medPod: {fileID: 2966420322190442870}
+  lid: {fileID: 2966420322190442871}
+  lyingEyePoint: {fileID: 1938199022}
+  sitEyePoint: {fileID: 1533349815}
+  bedsideEyePoint: {fileID: 1099771934}
+  gameFlow: {fileID: 279779206}
+  interactor: {fileID: 279779203}
+  health: {fileID: 279779207}
+  progression: {fileID: 279779197}
+  extraPauseDuringIntro: []
+  playOnStart: 1
+  blackSeconds: 1.4
+  openEyesSeconds: 3
+  lookAroundSeconds: 2.2
+  standUpSeconds: 3.5
+  lidWaitLimit: 3
+  closeLidAfterExit: 1
+  glanceYaw: 16
+  glancePitch: 5
+  lyingNearClip: 0.025
+  eyeEdgeFeather: 0.44
+  eyeEdgeDarkness: 0.72
+  eyeOpeningVeil: 0.28
+  fadeListenerVolume: 1
+  initialSoundFraction: 0.04
+  soundFadeSeconds: 6
+  introLowPass: {fileID: 0}
+  muffledCutoff: 450
+--- !u!114 &279779211
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 279779191}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 75022d45ea7ba1e418d6864cded029bf, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::P2WakeUpSequence
+  playerController: {fileID: 279779198}
+  playerCamera: {fileID: 1430748597}
+  medPod: {fileID: 2966420322190442870}
+  lid: {fileID: 2966420322190442871}
+  lyingEyePoint: {fileID: 1938199022}
+  sitEyePoint: {fileID: 1533349815}
+  bedsideEyePoint: {fileID: 1099771934}
+  gameFlow: {fileID: 279779206}
+  interactor: {fileID: 279779203}
+  health: {fileID: 279779207}
+  progression: {fileID: 279779197}
+  extraPauseDuringIntro: []
+  playOnStart: 1
+  blackSeconds: 2.5
+  openEyesSeconds: 3
+  lookAroundSeconds: 2.2
+  standUpSeconds: 3.5
+  lidWaitLimit: 3
+  closeLidAfterExit: 1
+  glanceYaw: 16
+  glancePitch: 5
+  lyingNearClip: 0.025
+  eyeEdgeFeather: 0.44
+  eyeEdgeDarkness: 0.72
+  eyeOpeningVeil: 0.28
+  fadeListenerVolume: 1
+  initialSoundFraction: 0.04
+  soundFadeSeconds: 6
+  introLowPass: {fileID: 0}
+  muffledCutoff: 450
 --- !u!1 &280278391
 GameObject:
   m_ObjectHideFlags: 0
@@ -21414,8 +21500,8 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1327002178}
   serializedVersion: 2
-  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalRotation: {x: 0, y: 0.9859422, z: 0, w: 0.16708715}
+  m_LocalPosition: {x: 9.35, y: 0.091456056, z: 0.56439936}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -21424,7 +21510,7 @@ Transform:
   - {fileID: 279779192}
   - {fileID: 1029647146}
   m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 160.763, z: 0}
 --- !u!1 &1329418668
 GameObject:
   m_ObjectHideFlags: 0
@@ -23704,8 +23790,8 @@ MonoBehaviour:
   frameSize: {x: 320, y: 236}
   scale: 2
   focusDistance: 0.5
-  data: {fileID: 0}
-  infection: {fileID: 0}
+  data: {fileID: 11400000, guid: 0ba6d1d9a929d4d658780c0903504fd4, type: 2}
+  infection: {fileID: 279779199}
 --- !u!65 &1460309168
 BoxCollider:
   m_ObjectHideFlags: 0
