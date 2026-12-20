@@ -10,6 +10,7 @@ namespace Houston.P1
     /// 패널을 보고 있을 때는 글자가 읽히도록 작게, 정전 중에는 자세 제어가 멈춰 조금 더 크게 흔들린다.
     /// "화면 흔들림 줄이기"가 켜져 있으면 끈다. Test_Wonwoo_Horror 씬에 놓인 P1HullDamage가 실행 중에 붙인다. F8로 켜고 끈다.
     /// 충돌하면 Impact()로 화면이 세게 덜컹 흔들린다 (F8과 상관없이. "화면 흔들림 줄이기"가 켜져 있으면 약하게).
+    /// 표류하면 Drift()로 몇 초 동안 기체가 크게 기우뚱기우뚱 휘청인다 (평소 흔들림보다 훨씬 크게, 같은 규칙).
     /// </summary>
     [DefaultExecutionOrder(32003)]
     public sealed class P1ShipFloat : MonoBehaviour
@@ -26,6 +27,14 @@ namespace Houston.P1
         bool on = true, moved;
         Vector3 savedPos, shownPos; Quaternion savedRot, shownRot;
         float kickLeft, kickTotal = 1f, kickPower, kickSeed;
+        float driftLeft, driftTotal = 1f, driftSeed;
+
+        // 표류: 자세 제어를 잃고 크게 기울며 휘청이다가 천천히 잡힌다
+        internal void Drift(float seconds = 4.5f)
+        {
+            driftTotal = driftLeft = seconds;
+            driftSeed = Random.value * 100f;
+        }
 
         // 충돌: 처음에 뒤로 확 밀렸다가 1.4초 동안 덜덜 떨리며 잦아든다
         internal void Impact(float power = 1f)
@@ -75,7 +84,14 @@ namespace Houston.P1
                 u = 1f - Mathf.Clamp01(kickLeft / kickTotal);                 // 0 → 1
                 k = kickPower * Mathf.Pow(1f - u, 1.5f) * (HoustonSettings.ReduceMotion ? .25f : 1f);
             }
-            if (amount <= .001f && k <= .0001f) return;
+            float dr = 0f, du = 0f;
+            if (driftLeft > 0f && !HoustonPauseMenu.Paused)
+            {
+                driftLeft -= Time.deltaTime;
+                du = 1f - Mathf.Clamp01(driftLeft / driftTotal);                // 0 → 1
+                dr = Mathf.Clamp01(du / .08f) * Mathf.Pow(1f - du, .7f) * (HoustonSettings.ReduceMotion ? .25f : 1f);   // 확 기울고 서서히 잡힘
+            }
+            if (amount <= .001f && k <= .0001f && dr <= .0001f) return;
             if (!cam || !cam.isActiveAndEnabled) cam = Camera.main;
             if (!cam) return;
             var tr = cam.transform;
@@ -83,6 +99,15 @@ namespace Houston.P1
             float t = Time.time * speed;
             var tilt = new Vector3(Wave(t, .61f, 1.13f, .09f) * pitch, Wave(t + 31f, .47f, .83f, .07f) * yaw, Wave(t + 77f, .53f, .97f, .08f) * roll) * amount;
             Vector3 offset = (Vector3.up * Wave(t + 13f, .74f, 1.31f, .11f) * heave + tr.right * Wave(t + 53f, .58f, 1.07f, .1f) * sway) * amount;
+            if (dr > 0f)
+            {
+                // 크고 느린 기우뚱 (1~2초에 한 번) + 자세 제어 엔진이 툭툭 바로잡으려는 작은 떨림
+                float q = (Time.time + driftSeed) ;
+                float W(float a, float o) => Mathf.Sin(q * a + o) * .7f + (Mathf.PerlinNoise(q * a * .6f, o) - .5f) * .6f;
+                float J(float o) => (Mathf.PerlinNoise(q * 13f + o, driftSeed) - .5f) * 2f;
+                tilt += new Vector3(W(3.1f, 1f) * 5f + J(3f) * .8f, W(2.3f, 7f) * 6f, W(3.7f, 13f) * 9f + J(9f) * 1.2f) * dr;
+                offset += (tr.right * W(2.7f, 21f) * .06f + Vector3.up * W(3.3f, 29f) * .04f) * dr;
+            }
             if (k > 0f)
             {
                 // 빠르게 덜덜 (초당 약 20번) + 처음 0.1초 동안 뒤·아래로 확 밀림

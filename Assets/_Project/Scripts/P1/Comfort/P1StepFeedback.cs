@@ -88,6 +88,7 @@ namespace Houston.P1
             if (s.Stage != stage)
             {
                 bool navAnnounces = s.Stage == P1Stage.SurveyA || s.Stage == P1Stage.SurveyB || s.Stage == P1Stage.Ending;
+                if (s.Stage == P1Stage.CourseCorrection) navAnnounces = true;   // 표류는 축하할 일이 아니다: 성공음 대신 표류 연출(P1HullDamage)이 알린다
                 if (s.Stage > stage && !navAnnounces) Done(nav, "다음 단계 " + s.Stage);
                 stage = s.Stage;
             }
