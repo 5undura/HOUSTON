@@ -19,6 +19,7 @@ namespace Houston.P2
         [Header("바인더 (비워 두면 낱장 종이)")]
         [Tooltip("넘겨 볼 페이지 그림. 열면 pageRenderer에 차례로 보여 준다")] public Texture[] pages;
         [Tooltip("열었을 때만 보이는 페이지 종이 (닫혀 있을 땐 숨김)")] public Renderer pageRenderer;
+        [Tooltip("페이지마다 종이 모양 (가로 도면·서류철 등). 비우면 pageRenderer 모양 그대로")] public Mesh[] pageMeshes;
         int page;
         Renderer rend;
 
@@ -26,7 +27,7 @@ namespace Houston.P2
         public override float FocusFov => 50f;
         // 2026-12-18: 종이 전체가 보이는 거리에선 본문 글자가 화면에서 9px 남짓이라 못 읽음 → 휠(또는 클릭)로 확대, 마우스로 둘러보기
         public override string FocusHint =>
-            (IsBinder ? "A/D 넘기기 " + (page + 1) + "/" + pages.Length + "|" : "") +
+            (IsBinder ? "←→ 넘기기 " + (page + 1) + "/" + pages.Length + "|" : "") +
             (zoomTarget > 0f ? "휠 축소|마우스 둘러보기|ESC 나가기" : "휠 확대|ESC 나가기");
         bool IsBinder => pageRenderer && pages != null && pages.Length > 0;
         const float ZoomIn = 0.42f;   // 확대하면 거리 42% (약 2.4배)
@@ -43,6 +44,11 @@ namespace Houston.P2
         void ShowPage()
         {
             page = Mathf.Clamp(page, 0, pages.Length - 1);
+            if (pageMeshes != null && page < pageMeshes.Length && pageMeshes[page])
+            {
+                var mf = pageRenderer.GetComponent<MeshFilter>();
+                if (mf && mf.sharedMesh != pageMeshes[page]) mf.sharedMesh = pageMeshes[page];
+            }
             var m = pageRenderer.material;    // 실행 중 복사본
             m.SetTexture("_BaseMap", pages[page]);
             if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", pages[page]);
