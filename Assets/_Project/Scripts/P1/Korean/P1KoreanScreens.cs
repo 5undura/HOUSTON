@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Text;
 using System.Text.RegularExpressions;
 using TMPro;
@@ -424,7 +424,6 @@ namespace Houston.P1
             { "EARTH ORBIT B-1", "지구 궤도 B-1" },
             { "ENGINE SHUTDOWN", "엔진 정지" },
             { "EARTH ORBIT B-1 - ENGINE SHUTDOWN", "지구 궤도 B-1 · 엔진 정지" },
-            { "MISSION HOUSTON - MISSION SUCCESS", "MISSION HOUSTON · 임무 성공" },
             { "PILOT SIGNAL LOST", "조종사 신호 두절" },
             { "CONTROL SIGNAL LOST", "관제 신호 두절" },
 

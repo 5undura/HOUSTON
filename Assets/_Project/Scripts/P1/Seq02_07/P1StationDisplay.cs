@@ -37,9 +37,6 @@ namespace Houston.P1
                 string report;
                 switch (state.Ending)
                 {
-                    case P1Ending.Returned:
-                        report = "01   EARTH RETURN\n\n" + state.EndingText + "\n\n" + state.SurveyLog;
-                        break;
                     case P1Ending.Overload:
                         report = "02   SHIP LOST\n\n" + state.EndingText;
                         break;

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Events;
@@ -24,7 +24,6 @@ namespace Houston.P1
         [SerializeField] private TMP_Text sampleText;
         [SerializeField] private TMP_Text feedbackText;
         [Header("Optional ending cues")]
-        [SerializeField] private UnityEvent onReturned = new UnityEvent();
         [SerializeField] private UnityEvent onOverload = new UnityEvent();
         [SerializeField] private UnityEvent onContactLost = new UnityEvent();
 
@@ -239,7 +238,6 @@ namespace Houston.P1
             shownEnding = State.Ending;
             switch (shownEnding)
             {
-                case P1Ending.Returned: onReturned.Invoke(); break;
                 case P1Ending.Overload: onOverload.Invoke(); break;
                 case P1Ending.ContactLost: onContactLost.Invoke(); break;
             }

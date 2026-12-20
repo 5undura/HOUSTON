@@ -1,4 +1,4 @@
-﻿using System.Reflection;
+using System.Reflection;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -329,7 +329,6 @@ namespace Houston.P1
                 else if (s.Outage) body = $"<size=160%>SX6543</size>\nMAIN POWER CUTOFF\nKNOB {s.SystemKnobAngle:000}\u00b0\n{s.Message}";
                 else if (s.AYeon && s.Stage == P1Stage.ReturnFault) body = s.Fault + "\n" + s.Prompt;
                 else if (s.AYeon && s.Message.StartsWith("WIRING VERIFIED")) body = s.Message;
-                else if (s.AYeon && s.Ending == P1Ending.Returned) body = s.EndingText;
                 else if (s.RouteReport != null) body = s.RouteReport;
                 else if (s.Stage == P1Stage.Emergency)
                     body = $"FAULT {s.Fault}\nLIFE {s.Slider(0)} NAV {s.Slider(1)}\nCOMM {s.Slider(2)} ENG {s.Slider(3)}\nTOTAL {s.Total}/20  X{s.Overloads}\n{s.Prompt}\n{s.Message}";
@@ -369,15 +368,6 @@ namespace Houston.P1
             hint.text = aimed ? controls.AimedLabel : "패널 고정";
             hintGroup.alpha = !guiding ? 0f : locked || aimed ? 1f : Mathf.Clamp01(hintTimer / 2f);
 
-            if (s.Ending == P1Ending.Returned)
-            {
-                if (shownEnding != P1Ending.Returned)
-                {
-                    shownEnding = s.Ending;
-                    gameObject.AddComponent<P1Homecoming>().Begin(s);
-                }
-                return;
-            }
             if (s.Ending != P1Ending.None && s.Ending != shownEnding)
             {
                 shownEnding = s.Ending;
