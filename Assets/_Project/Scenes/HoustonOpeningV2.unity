@@ -355,7 +355,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.09375, y: 0.16018519}
   m_AnchorMax: {x: 0.90625, y: 0.25}
-  m_AnchoredPosition: {x: 0, y: 44.867004}
+  m_AnchoredPosition: {x: 0, y: 44.866943}
   m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &234895860
@@ -1374,7 +1374,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.09375, y: 0.16018519}
   m_AnchorMax: {x: 0.90625, y: 0.25}
-  m_AnchoredPosition: {x: 0, y: 44.867}
+  m_AnchoredPosition: {x: 0, y: 44.866943}
   m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &634056332
@@ -3289,7 +3289,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.078125, y: 0.1287037}
   m_AnchorMax: {x: 0.25520834, y: 0.21388888}
-  m_AnchoredPosition: {x: -44.000122, y: 0}
+  m_AnchoredPosition: {x: -44, y: 0}
   m_SizeDelta: {x: 0, y: 0.14135376}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &1182597838
@@ -3600,7 +3600,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.08229167, y: 0.28425926}
   m_AnchorMax: {x: 0.26458332, y: 0.3564815}
-  m_AnchoredPosition: {x: 14.000122, y: 0}
+  m_AnchoredPosition: {x: 14, y: 0}
   m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &1304508067
@@ -3720,7 +3720,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.0625, y: 0.8101852}
   m_AnchorMax: {x: 0.9375, y: 0.8611111}
-  m_AnchoredPosition: {x: 5.999878, y: -67.99997}
+  m_AnchoredPosition: {x: 6, y: -68}
   m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &1352233816
@@ -5018,7 +5018,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 4f2361bb9adfbd54094d3c516c21e330, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Houston.OpeningV2.HoustonCinematicOpeningManager
-  pilotScenePath: Assets/_Project/Scenes/P2_Cockpit_Final.unity
+  pilotScenePath: Assets/_Project/Scenes/P1_Cockpit_Final.unity
   controlScenePath: Assets/_Project/Scenes/P2_ControlRoom_Final.unity
   titleOverride: {fileID: 2800000, guid: 11e7b040f45faa84086fbf949946f434, type: 3}
   briefingOverride: {fileID: 0}
@@ -5671,6 +5671,54 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2074194933}
   m_CullTransparentMesh: 1
+--- !u!1 &2075395043
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2075395045}
+  - component: {fileID: 2075395044}
+  m_Layer: 0
+  m_Name: SceneFlowManager
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &2075395044
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2075395043}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 114421f759a3b124091514bec19e763b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Houston.SceneFlow.SceneFlowManager
+  graph: {fileID: 11400000, guid: 8b8f0b3ecfc3f1b4fa9678eb09161d9a, type: 2}
+  fadeOutSeconds: 0.65
+  fadeInSeconds: 0.65
+  logTransitions: 1
+--- !u!4 &2075395045
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2075395043}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &2093758047
 GameObject:
   m_ObjectHideFlags: 0
@@ -6167,3 +6215,4 @@ SceneRoots:
   - {fileID: 899090152}
   - {fileID: 1678300745}
   - {fileID: 1943948677}
+  - {fileID: 2075395045}
