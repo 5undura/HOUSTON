@@ -12,7 +12,14 @@ namespace Houston.P2
 
         public override void Use(P2Interactor who)
         {
-            if (health) health.TakeMedicine();
+            if (!health && who && who.controller)
+                health = who.controller.GetComponent<P2HealthDriver>();
+            if (!health || !health.infection || health.Collapsed)
+            {
+                Debug.LogWarning("[P2Medicine] Valid P2HealthDriver / infection required.", this);
+                return;
+            }
+            health.TakeMedicine();
             P2Sfx.Play(P2Sfx.Kind.Pill, 0.5f);   // 2026-12-18 리뷰: 혼자 1.0이라 튐
             gameObject.SetActive(false);
         }
