@@ -17,7 +17,7 @@ namespace Houston
 
         public Func<bool> CanOpen = () => true;
         public bool showMouseAndMotion = true;
-        public string bootScene = "Boot";
+        public string bootScene = "HoustonOpeningV2";   // 새 오프닝 (예전: Boot)
 
         CanvasGroup group;
         CursorLockMode prevLock; bool prevVisible;

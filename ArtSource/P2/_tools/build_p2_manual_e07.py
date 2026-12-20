@@ -8,10 +8,10 @@ from build_p2_manuals import FONT, FONTB, KR, KRB, INK, RED, PAPER, wrap
 
 STEPS = [
     "귀환 연료가 최저치 아래면 직접 귀환을 시도하지 않는다 (오류 SX3852).",
-    "두 행성의 중력을 차례로 이용해 속도를 얻는다 (중력 도움 비행).",
+    "행성의 중력을 이용해 속도를 얻는다 (중력 도움 비행).",
     "항로 내비게이션에 앞서 탐사한 두 행성의 탐사 식별 코드를 모두 입력한다.",
-    "출력된 경유지를 반드시 순서대로 통과하도록 조종사를 안내한다.",
-    "마지막 경유지에 도착하면 조종사가 REBOOT 하여 귀환 코드를 받는다.",
+    "출력된 경유지까지 장애물 구역을 피해 조종사를 안내한다.",
+    "경유지에 도착하면 조종사가 REBOOT 하여 귀환 코드를 받는다.",
     "관리자 터미널에 RETURN <귀환 코드>를 입력해 승인한 뒤 업링크 레버로 귀환 신호를 보낸다.",
 ]
 
@@ -46,7 +46,7 @@ def page(seed=57):
     y += 4
     d.rectangle([30, y, W - 30, y + 74], outline=RED, width=2)
     d.text((44, y + 8), "경고", font=f_b, fill=RED)
-    d.text((44, y + 40), "경유 순서를 바꾸거나 위험 구역에 3회 진입하면 기체를 잃는다.", font=f_s, fill=INK)
+    d.text((44, y + 40), "위험 구역에 3회 진입하면 기체를 잃는다.", font=f_s, fill=INK)
     d.line([(30, H - 92), (W - 30, H - 92)], fill=(120, 116, 110), width=1)
     d.text((32, H - 82), "연료 경보 시 즉시 관제 확인. 임의 항로 계산 금지.", font=f_s, fill=INK)
     d.text((32, H - 58), "2066 개정  ·  관제 B-07 보관용", font=f_s, fill=(90, 86, 84))
@@ -54,7 +54,7 @@ def page(seed=57):
     sd.rectangle([2, 2, 187, 57], outline=RED + (200,), width=3); sd.text((14, 12), "EMERGENCY ONLY", font=f_s, fill=RED + (200,))
     sd.text((14, 32), "비상시에만 개봉", font=f_s, fill=RED + (200,))
     st = st.rotate(rng.uniform(-12, -6), expand=True, resample=Image.BICUBIC)
-    im.paste(st, (W - 236, H - 130), st)
+    im.paste(st, (W - 208, y - 8), st)
     return im.filter(ImageFilter.UnsharpMask(1, 60, 2))
 
 

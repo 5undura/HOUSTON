@@ -6,7 +6,7 @@ using UnityEngine.SceneManagement;
 namespace Houston.P2
 {
     /// <summary>
-    /// P2 씬의 시작·끝: 타이틀 → 클릭해서 시작 → 조작 설명, 의식을 잃으면 엔딩 03 화면 → R로 다시 시작.
+    /// P2 씬의 시작·끝: 바로 시작 → 조작 설명, 의식을 잃으면 엔딩 03 화면 → R로 다시 시작.
     /// 확정안(12/13) ENDING 01: 업링크로 귀환 신호를 보낸 뒤 감염이 심해짐 → 의료 캡슐 치료를 마치면 생존 엔딩.
     /// </summary>
     public sealed class P2GameFlow : MonoBehaviour
@@ -14,10 +14,9 @@ namespace Houston.P2
         public P2FirstPersonController controller;
         public P2Interactor interactor;
         public P2HealthDriver health;
-        public string title = "HOUSTON";
-        public string subtitle = "B-07 관제실";
         [Tooltip("시작 후 조작 설명을 띄울 시간 (초)")] public float controlsSeconds = 8f;
-        public bool showTitle = true;
+        /// <summary>제목 화면은 없음 (P2WakeUpSequence가 읽는다)</summary>
+        public bool showTitle => false;
 
         bool started, ended, finalStage;
         [Tooltip("귀환 신호 전송 직후 감염을 최소 이 값까지 올린다 (확정안: 승인 뒤 증상 악화 → 캡슐로)")] public float finalInfection = 75f;
@@ -40,29 +39,16 @@ namespace Houston.P2
             P2Progress.Changed += OnProgress;
             foreach (var pod in FindObjectsByType<P2MedPodController>())
                 pod.onTreatmentFinished.AddListener(OnTreatmentFinished);
+            progression = health ? health.GetComponent<P2InfectionProgression>() : FindFirstObjectByType<P2InfectionProgression>();   // 엔딩 때 감염을 멈추려고
             yield return null;                                   // HUD 준비
-            var hud = P2Hud.Instance;
-            if (!showTitle || !hud) { started = true; yield break; }
-            if (controller) controller.SetInteractionMode(true); // 타이틀 동안 이동·시점 잠금, 커서 보임
-            if (interactor) interactor.Locked = true;
-            if (health) health.enabled = false;
-            // 2026-12-12 플레이 테스트: 팀원 감염 진행이 타이틀 동안에도 올라 시작하자마자 기절 → 타이틀 동안 멈춤
-            progression = health ? health.GetComponent<P2InfectionProgression>() : FindFirstObjectByType<P2InfectionProgression>();
-            if (progression) progression.SetGrowthEnabled(false);
-            hud.ShowCard(title, subtitle, "클릭해서 시작");
+            yield return Begin();
         }
 
         void Update()
         {
             if (finalStage && !ended && finalInf && finalInf.Level > finalInfectionCap) finalInf.SetInfection(finalInfectionCap);
             var hud = P2Hud.Instance; if (!hud) return;
-            var kb = Keyboard.current; var mouse = Mouse.current;
-            if (!started && showTitle)
-            {
-                if ((mouse != null && mouse.leftButton.wasPressedThisFrame) || (kb != null && (kb.enterKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame)))
-                    StartCoroutine(Begin());
-                return;
-            }
+            var kb = Keyboard.current;
             if (ended && kb != null && kb.rKey.wasPressedThisFrame)
             {
                 P2Progress.Reset();
@@ -70,20 +56,19 @@ namespace Houston.P2
             }
         }
 
+        // 2026-12-20 팀원 요청: 새 오프닝(HoustonOpeningV2)이 생겨 "HOUSTON / 클릭해서 시작" 제목 화면 삭제 → 씬이 열리면 바로 시작
         IEnumerator Begin()
         {
-            started = true;
-            var hud = P2Hud.Instance;
-            P2Sfx.Play(P2Sfx.Kind.Enter, 0.5f);
+            if (started) yield break;
             if (controller) controller.SetInteractionMode(false);   // 커서 잠금, 이동 가능
-            if (interactor) interactor.Locked = false;
-            if (health) health.enabled = true;
-            if (progression) progression.SetGrowthEnabled(true);
-            for (float a = 1f; a > 0f; a -= Time.unscaledDeltaTime / 1.6f) { hud.SetCardAlpha(a); yield return null; }
-            hud.SetCardAlpha(0f);
-            if (interactor) interactor.hintOverride = "WASD 이동|E 조작";
+            started = true;
+            yield return null;                                      // 기상 연출(P2WakeUpSequence)이 있으면 여기서 시작됨
+            if (!interactor) yield break;
+            while (interactor.Locked) yield return null;            // 연출이 끝나고 움직일 수 있을 때 조작 설명
+            if (ended) yield break;
+            interactor.hintOverride = "WASD 이동|E 조작";
             yield return new WaitForSecondsRealtime(controlsSeconds);
-            if (interactor) interactor.hintOverride = "";
+            if (!ended) interactor.hintOverride = "";
         }
 
         void OnDestroy() { P2Progress.Changed -= OnProgress; }

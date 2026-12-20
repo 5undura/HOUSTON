@@ -42,6 +42,18 @@ namespace Houston.P2
             if (IsBinder) pageRenderer.enabled = false;
         }
 
+        // 플레이어 카메라 near 0.3이라 확대하면(약 0.14m) 종이가 잘려 사라졌음 (2026-12-20) → 읽는 동안만 가깝게
+        static float savedNear = -1f;
+        static void SetNearClip(bool reading)
+        {
+            var cam = Camera.main;
+            if (!cam) return;
+            if (reading) { if (savedNear < 0f) savedNear = cam.nearClipPlane; cam.nearClipPlane = Mathf.Min(savedNear, 0.03f); }
+            else if (savedNear >= 0f) { cam.nearClipPlane = savedNear; savedNear = -1f; }
+        }
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetNear() { savedNear = -1f; }
+
         // 2026-12-18 사용자 제안(발더스 게이트 3 책장): 매뉴얼을 바인더에 묶고, 열면 페이지를 A/D로 넘긴다
         void ShowPage()
         {
@@ -61,6 +73,7 @@ namespace Houston.P2
         protected override void OnFocusChanged(bool focused)
         {
             ReadFocus.Set(focused);
+            SetNearClip(focused);
             zoomTarget = 0f; pan = Vector2.zero; focusAt = Time.unscaledTime;
             if (IsBinder) { pageRenderer.enabled = focused; if (focused) { page = 0; ShowPage(); } }   // 2026-12-20 플레이테스트: 다시 열면 마지막 쪽(6/6)부터라 헷갈림 → 항상 1쪽
         }
@@ -114,7 +127,7 @@ namespace Houston.P2
                     profile = ScriptableObject.CreateInstance<UnityEngine.Rendering.VolumeProfile>();
                     var psx = profile.Add<PSXVolume>(true);
                     psx.on.overrideState = false; psx.pixelate.overrideState = false;   // 켜고 끄는 건 원래 볼륨 그대로
-                    psx.verticalResolution.value = 600; psx.dither.value = 0.15f;
+                    psx.verticalResolution.value = 1080; psx.dither.value = 0.15f;
                     psx.colorBits.value = 7; psx.affine.value = 0f;
                     psx.fog.overrideState = false; psx.fogColor.overrideState = false; psx.fogStart.overrideState = false;
                     psx.fogEnd.overrideState = false; psx.fogMax.overrideState = false;

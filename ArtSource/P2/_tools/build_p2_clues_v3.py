@@ -1,4 +1,4 @@
-"""HOUSTON P2 단서 v3 (2026-12-20, 노션 확정안 v3.0 SEQ02·04 기준). 도트 화풍(pixel_style) 그대로.
+"""HOUSTON P2 단서 v3 (2026-12-20, 노션 확정안 v3.0 SEQ02·04 기준). 글꼴은 clue_fonts (낡은 활자·동해독도).
 Run: python3 build_p2_clues_v3.py [outdir] [--whiteboard]   (기본: Assets/_Project/Textures/P2, --whiteboard = 화이트보드만)
 - T_P2_Clue_Manual_R3_01      항법 회로 복구 (정답): 정비 인증 3 / 전선표 파랑3 노랑1 빨강2 주황5 / 고장 퓨즈만 / 확인 코드 만드는 법
 - T_P2_Clue_Manual_R1_01·R5   같은 양식의 다른 회로 (속임용)
@@ -9,8 +9,8 @@ Run: python3 build_p2_clues_v3.py [outdir] [--whiteboard]   (기본: Assets/_Pro
 """
 import os, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
-import pixel_style
-pixel_style.install()
+import pixel_style, clue_fonts
+clue_fonts.install()
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 import build_p2_papers as P
@@ -27,11 +27,11 @@ def header(d, W, small, code, title, eng):
     d.line([(30, 152), (W - 30, 152)], fill=INK, width=2)
 
 
-def footer(d, im, rng, W, H, note, stamp=None):
+def footer(d, im, rng, W, H, note, stamp=None, up=140):
     d.line([(30, H - 92), (W - 30, H - 92)], fill=(120, 116, 110), width=1)
     d.text((32, H - 82), note, font=f(15), fill=INK)
     d.text((32, H - 58), "2049 개정  ·  관제 B-07 보관용", font=f(15), fill=GREY)
-    if stamp: P.stamp(im, rng, stamp[0], stamp[1], (W - 250, H - 140))
+    if stamp: P.stamp(im, rng, stamp[0], stamp[1], (W - 250, H - up))
 
 
 # 노션 v3 SEQ02: R-3이 정답. R-1·R-5는 같은 양식 (번호·색만 다름)
@@ -50,7 +50,7 @@ def manual(code, seed):
     header(d, W, "B-07 정비 매뉴얼", "M-" + code, title, eng + " REPAIR PROCEDURE")
     big = f(64, 6); lab = code[0] + "-" + code[1:]
     bw = d.textlength(lab, font=big)
-    d.rectangle([W - 44 - bw, 40, W - 26, 104], outline=INK, width=3); d.text((W - 35 - bw, 46), lab, font=big, fill=INK)
+    d.rectangle([W - 44 - bw, 40, W - 26, 104], outline=INK, width=3); d.text((W - 35 - bw, 28), lab, font=big, fill=INK)
     y = 168
     d.text((32, y), "1.", font=f(19), fill=INK); d.text((60, y), "시스템 PC에 정비 인증 번호 입력", font=f(19), fill=INK)
     d.rectangle([380, y - 4, 476, y + 30], outline=RED, width=3); d.text((400, y + 2), f"{auth}", font=f(24, 6), fill=RED)
@@ -94,7 +94,7 @@ def sx6543():
         d.text((60, y), t, font=f(19, 6), fill=RED if i == len(steps) - 1 else INK); y += 26
         for ln in lines: d.text((76, y), ln, font=f(15), fill=GREY if "→" not in ln else INK); y += 22
         y += 10
-    footer(d, im, rng, W, H, "하나라도 틀리면 MAIN 복구가 거부된다.", ("MANDATORY", "반드시 지킬 것"))
+    footer(d, im, rng, W, H, "하나라도 틀리면 MAIN 복구가 거부된다.", ("MANDATORY", "반드시 지킬 것"), up=215)
     return im
 
 
@@ -124,18 +124,9 @@ def power_rule():
     return im
 
 
-PEN = "/System/Library/AssetsV2/com_apple_MobileAsset_Font8/1fb44cf128344a11e654a43ccd7a45a68026bf5d.asset/AssetData/NanumScript.ttc"
-
-
 def _pen(size):
-    # NanumScript.ttc: 0 = 나눔손글씨 붓, 1 = 나눔손글씨 펜
-    # 2026-12-20 사용자: 펜은 너무 동글동글해 무섭지 않음 → 각지고 거친 붓으로
-    for idx in (0, 1):
-        try:
-            fnt = pixel_style._truetype(PEN, size, index=idx)   # install()이 truetype을 도트 폰트로 바꿔 놓아 원본 함수로
-            if "Brush" in " ".join(fnt.getname()): return fnt
-        except Exception: pass
-    return pixel_style._truetype(PEN, size)
+    # 2026-12-20 사용자: 펜·붓 글씨는 동글동글해 무섭지 않음 → 인터넷에서 받은 동해독도 (날카롭게 긁은 글씨)
+    return clue_fonts.hand(round(size * 1.12))
 
 
 def whiteboard_guide():
@@ -167,7 +158,7 @@ def whiteboard_guide():
         lay = Image.new("RGBA", (int(r - l + 40 + size * shake * len(text) * 0.3), int(b - t + 40 + size * shake * 1.2)), (0, 0, 0, 0))
         d = pixel_style._draw(lay)
         cx = 20
-        sw = 2 if size >= 70 else 1   # 2026-12-20 외곽선이 두꺼우면(3) 붓 글씨 각이 뭉개져 동글해지고, 1이면 멀리서 사라짐 → 큰 글씨 2
+        sw = 0   # 동해독도는 획이 이미 굵다. 외곽선을 더하면 날카로운 끝이 뭉개져 동글해짐
         for ch in text:   # 글자마다 위아래 조금씩 (손글씨 흔들림). shake: 손이 떨려 글자마다 튐
             if shake > 0 and ch != " ":
                 cs = max(10, int(size * (1 + rng.normal(0, 0.12 * shake))))
@@ -175,7 +166,7 @@ def whiteboard_guide():
                 pixel_style._draw(g).text((cs * 0.4, cs * 0.3), ch, font=_pen(cs), fill=(0, 0, 0, 255), stroke_width=sw, stroke_fill=(0, 0, 0, 255))
                 g = pixel_style._rotate(g, rng.normal(0, 9 * shake), resample=Image.BICUBIC)
                 lay.alpha_composite(g, (int(max(0, cx - cs * 0.4)), int(max(0, 20 - t - cs * 0.3 + rng.normal(0, size * 0.09 * shake) + size * shake * 0.5))))
-                cx += cs * 0.62 * (fnt.getlength(ch) / max(1, size * 0.62)) + rng.normal(0, 2 * shake)
+                cx += cs * 0.62 * (fnt.getlength(ch) / max(1, size * 0.62)) + size * 0.05 + rng.normal(0, 2 * shake)
                 continue
             d.text((cx, 20 - t + rng.normal(0, size * 0.03)), ch, font=fnt, fill=(0, 0, 0, 255), stroke_width=sw, stroke_fill=(0, 0, 0, 255))
             cx += fnt.getlength(ch) + rng.normal(0, 0.6)
@@ -214,7 +205,7 @@ def whiteboard_guide():
         fnt = _pen(size); lay = Image.new("RGBA", (int(fnt.getlength(text)) + 60, size * 2), (0, 0, 0, 0))
         pixel_style._draw(lay).text((20, 10), text, font=fnt, fill=(0, 0, 0, 255), stroke_width=2, stroke_fill=(0, 0, 0, 255))
         lay = pixel_style._rotate(lay, tilt, resample=Image.BICUBIC, expand=True); ghost.alpha_composite(lay, (int(x), int(y)))
-    for k, t_ in enumerate(("교대 06:00", "정비 B-2 확인", "식량 배급 3/일", "통신 재시도", "보고서 제출", "응답 없음", "응답 없음")):
+    for k, t_ in enumerate(("교대 06:00", "정비 B-07 확인", "식량 배급 3/일", "통신 재시도", "보고서 제출", "응답 없음", "응답 없음")):
         ghost_write(rng.uniform(60, 760), 40 + k * 92 + rng.uniform(-20, 20), t_, int(rng.uniform(50, 80)), rng.normal(0, 4))
     ga = np.array(ghost.split()[-1]).astype(np.float32) * 0.13
     for _ in range(5):   # 손바닥으로 문대 지운 결: 가로로 길게 더 흐리게
@@ -255,11 +246,11 @@ def whiteboard_guide():
         write(lx, ly_ - 10 * mess, line, ls, c, tilt=lt, shake=0.22 + 0.18 * mess)   # 손 떨림 (읽히는 한도)
         y += 90
     # 5번(목표): 동그라미 여러 번 + 밑줄 두 번
-    w5 = _pen(84).getlength(story[4][0]); y5 = 132 + 4 * 90
+    w5 = _pen(84).getlength(story[4][0]) + 30; y5 = 132 + 4 * 90
     for k in range(3):
         th = np.linspace(0.1 + k, 2 * np.pi + 0.9 + k, 34)
-        stroke([(96 + w5 / 2 + (w5 / 2 + 26 + k * 6) * np.cos(t) + rng.normal(0, 2), y5 + 44 + (52 + k * 5) * np.sin(t) + rng.normal(0, 2)) for t in th], RED_, 4)
-    write(124 + w5, y5 - 6, "!!", 80, RED_, tilt=6)
+        stroke([(116 + w5 / 2 + (w5 / 2 + 16 + k * 5) * np.cos(t) + rng.normal(0, 2), y5 + 44 + (52 + k * 5) * np.sin(t) + rng.normal(0, 2)) for t in th], RED_, 4)
+    write(634, y5 - 22, "!!", 56, RED_, tilt=6)
     # 6번 옆: 작게 덧붙인 말
     write(540, 132 + 5 * 90 - 6, "제발", 52, RED_, tilt=-9, shake=0.5)
     # 위 오른쪽: 썼다가 거칠게 그어 버린 말
@@ -268,14 +259,14 @@ def whiteboard_guide():
         stroke([(660 + rng.normal(0, 4), 46 + k * 7 + rng.normal(0, 3)), (900 + rng.normal(0, 8), 30 + k * 8 + rng.normal(0, 3))], BLACK, 4)
     write(910, 32, "안 와", 56, RED_, tilt=8)
     # 빨간 마커가 흘러내린 자국 (제목·5번 동그라미 아래)
-    for (dx, dy, ln) in ((96, 78, 30), (262, 82, 22), (447, 76, 34), (590, 556, 26)):
+    for (dx, dy, ln) in ((96, 78, 30), (262, 82, 22), (447, 76, 34), (590, 560, 24)):
         lay = Image.new("RGBA", board.size, (0, 0, 0, 0)); dd = pixel_style._draw(lay)
         dd.line([(dx, dy), (dx + 1, dy + ln)], fill=(0, 0, 0, 255), width=4)
         dd.ellipse([dx - 4, dy + ln - 3, dx + 5, dy + ln + 7], fill=(0, 0, 0, 255))   # 맺힌 방울
         board.alpha_composite(ink(lay, RED_))
     # 오른쪽: 의자 화면 세 개 (손으로 그린 상자)
     x0 = 668
-    stroke([(x0 - 16, 136), (W - 22, 132), (W - 18, 444), (x0 - 12, 450), (x0 - 16, 136)], (90, 92, 100), 4)
+    stroke([(x0 - 16, 136), (W - 56, 132), (W - 54, 444), (x0 - 12, 450), (x0 - 16, 136)], (90, 92, 100), 4)
     write(x0, 136, "의자에 앉아", 74, BLACK, tilt=-2)
     for k, (pos, name, c) in enumerate((("왼", "터미널", GREEN), ("가운데", "항로", BLUE), ("오른", "생체", RED_))):
         ry = 224 + k * 74
@@ -283,25 +274,25 @@ def whiteboard_guide():
         write(x0 + 2 + _pen(64).getlength(pos) + 18, ry - 2, name, 70, c)
     # 날짜 세는 막대: 셀 수 없을 만큼, 묶음이 갈수록 엉망
     for g in range(11):
-        tx, ty = 676 + (g % 5) * 68 + rng.normal(0, 4), 460 + (g // 5) * 46 + rng.normal(0, 3)
+        tx, ty = 690 + (g % 5) * 59 + rng.normal(0, 4), 460 + (g // 5) * 46 + rng.normal(0, 3)
         for k in range(5 if g < 10 else 3):
             if k < 4: stroke([(tx + k * 11, ty + rng.normal(0, 3)), (tx + k * 11 + rng.normal(0, 3 + g * 0.4), ty + 36)], BLACK, 3)
             else: stroke([(tx - 6, ty + 30), (tx + 46, ty + 6 + rng.normal(0, 3))], BLACK, 3)
     # 같은 말을 계속 씀 — 아래로 갈수록 작아지고 기울어짐
     for k in range(4):
-        write(700 + k * 9, 576 + k * 26, "잠들지 마", int(42 - k * 5), RED_ if k % 2 == 0 else BLACK, tilt=-3 + k * 3, shake=0.4 + k * 0.15)
+        write(732 + k * 6, (550, 586, 615, 640)[k], "잠들지 마", int(38 - k * 4), RED_ if k % 2 == 0 else BLACK, tilt=-3 + k * 3, shake=0.4 + k * 0.15)
     write(850, 594, "남은 사람:", 34, BLACK, tilt=-6, shake=0.5)
     write(880, 618, "나", 64, RED_, tilt=4, shake=0.3)
     # 가장자리 세로 글씨 / 거꾸로 쓴 글씨
-    edge = Image.new("RGBA", (700, 90), (0, 0, 0, 0)); pixel_style._draw(edge).text((10, 8), "목소리가 들린다 목소리가 들린다", font=_pen(44), fill=(0, 0, 0, 255), stroke_width=2, stroke_fill=(0, 0, 0, 255))
-    edge = pixel_style._rotate(edge, 90, expand=True); board.alpha_composite(ink(edge, (110, 110, 118)), (W - 64, -6))
+    edge = Image.new("RGBA", (700, 90), (0, 0, 0, 0)); pixel_style._draw(edge).text((10, 8), "목소리가 들린다 목소리가 들린다", font=_pen(42), fill=(0, 0, 0, 255))
+    edge = pixel_style._rotate(edge, 90, expand=True); board.alpha_composite(ink(edge, (110, 110, 118)), (W - 62, -6))
     # 마구 긁은 낙서 덩어리 (지우려다 덮어버린 자리)
     for (sx, sy) in ((600, 120),):
         pts = [(sx, sy)]
         for k in range(26): pts.append((sx + rng.uniform(-34, 34), sy + rng.uniform(-18, 18)))
         stroke(pts, BLACK, 3)
     # 같은 질문, 작게, 여기저기
-    for (qx, qy, qt) in ((540, 318, "몇 일째?"), (440, 236, "응답해"), (470, 410, "왜 나만")):
+    for (qx, qy, qt) in ((540, 318, "몇 일째?"), (440, 236, "응답해"), (548, 404, "왜 나만")):
         write(qx, qy, qt, 40, (70, 72, 82), tilt=rng.normal(0, 10), shake=0.6)
     return board.convert("RGB")
 

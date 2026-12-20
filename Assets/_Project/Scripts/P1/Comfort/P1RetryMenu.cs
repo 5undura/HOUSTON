@@ -89,7 +89,7 @@ namespace Houston.P1
             layout.childControlWidth = layout.childControlHeight = false; layout.childForceExpandWidth = layout.childForceExpandHeight = false;
             retry = Button(row, "비상 귀환부터 다시", Retry);
             Button(row, "처음부터", RestartScene);
-            Button(row, "시작 화면으로", () => SceneManager.LoadScene("Boot"));
+            Button(row, "시작 화면으로", () => SceneManager.LoadScene("HoustonOpeningV2"));
             canvas.gameObject.SetActive(false);
         }
 
