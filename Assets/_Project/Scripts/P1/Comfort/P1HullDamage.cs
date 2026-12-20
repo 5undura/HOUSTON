@@ -94,6 +94,7 @@ namespace Houston.P1
         {
             TestToolsOn = testTools;
             if (!GetComponent<P1WakeUp>()) gameObject.AddComponent<P1WakeUp>();
+            if (!GetComponent<P1EarthFinish>()) gameObject.AddComponent<P1EarthFinish>();   // 지구 도착 뒤 P1 엔딩으로
         }
 
         void Update()
