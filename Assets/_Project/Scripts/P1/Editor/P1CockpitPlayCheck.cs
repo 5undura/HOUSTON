@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Collections.Generic;
 using Houston.P1;
@@ -350,7 +350,7 @@ namespace Houston.P1.EditorTests
                 return false;
             }
 
-            var retry=GameObject.Find("P1_EndingMenu/Buttons/Button_비상 귀환부터 다시");
+            var retry=GameObject.Find("P1_RetryMenu/Buttons/Button_비상 귀환부터 다시");
             if (!retry || !retry.GetComponent<Button>().IsInteractable()) return false;
             Check(s.ImpactLeft==0 && retry.transform.Find("Label").GetComponent<TMP_Text>().text==s.ImpactRetryLabel,
                 "impact decay and retry label");
@@ -654,66 +654,19 @@ namespace Houston.P1.EditorTests
                         Check(approve.interactable,"approval button shown");
                         GameObject.Find("Button_REPORT LOSS").GetComponent<Button>().onClick.Invoke();
                         approve.onClick.Invoke(); // cancel loss report
-                        Check(s.AwaitingApproval && !s.ControlStable,"cancel must not authorize");
-                        s.ConfirmControlStable();
-                        Check(!s.ControlStable,"no premature survival");
+                        Check(s.AwaitingApproval,"cancel must not authorize");
                         approve.onClick.Invoke();
                         Check(s.Stage==P1Stage.AutoReturn,"auto return");
                         break;
                     }
                     case 15:
-                        if(s.Ending==P1Ending.None)
-                        {
-                            Check(s.Stage==P1Stage.AutoReturn,"auto return stage");
-                            if(moves==0){moves=1;View(0);Press("Button_N");Check(s.Stage==P1Stage.AutoReturn && s.FlightStatus=="AUTO","no pilot control");}
-                            return;
-                        }
+                        if (s.Stage != P1Stage.AutoReturn || !s.AtEarth) return;
                         Check(string.Join(",",visited)==(s.AYeon?"C-6,D-6,E-6,E-5,E-4,D-4,D-3,C-3,B-3,B-2,B-1,A-1":"E-4,E-3,D-3,C-3,C-2,B-2,B-1"),"auto path "+string.Join(",",visited));
-                        Check(s.Position==s.EarthSector && (!s.AYeon || (s.X==50 && s.Y==50)) &&
-                              (s.AYeon ? s.EndingText.Contains("EARTH RETURN CONFIRMED") && s.EndingText.Contains("P1 EXPEDITION RECORD READY") :
-                               s.EndingText.Contains("MISSION HOUSTON") && s.EndingText.Contains("PILOT RETURNED") &&
-                               s.EndingText.Contains("HABITABLE PLANET DISCOVERED") && s.EndingText.Contains("MISSION SUCCESS")),"ending 01 text");
-                        break;
-                    case 16:
-                    {
-                        var home=mission.GetComponent<P1Homecoming>();
-                        if(!home || !home.ActionButton || !home.ActionButton.gameObject.activeInHierarchy || home.TerminalStage!=0)return;
-                        Check(!s.ControlStable && s.CrewReport=="" && !home.EndingComplete,"await archive identity input");
-                        var canvas=GameObject.Find("P1_Homecoming");
-                        Check(canvas && !canvas.GetComponentInChildren<AudioSource>(true),"ending must be text only");
-                        Check(home.TerminalInput.characterValidation==TMP_InputField.CharacterValidation.None &&
-                            home.TerminalInput.contentType==TMP_InputField.ContentType.Standard,"name accepts any characters");
-                        home.TerminalInput.text="P1 !@#$% 2071";
-                        home.ActionButton.onClick.Invoke();
-                        Check(s.ControlStable && s.CrewReport.Contains("PILOT STATUS: ALIVE") &&
-                            s.CrewReport.Contains("CONTROL STATUS: STABLE") && s.CrewReport.Contains("COLONIZATION DATA: SECURED") &&
-                            home.TerminalStage==1,"identity accepted and search opened");
-                        break;
-                    }
-                    case 17:
-                    {
-                        var home=mission.GetComponent<P1Homecoming>();
-                        if(!home || home.TerminalStage!=1)return;
-                        home.TerminalInput.text="Pilot !@#$% 2071";
-                        home.ActionButton.onClick.Invoke();
-                        string result=GameObject.Find("P1_Homecoming/Downlink/Message").GetComponentInChildren<Text>().text;
-                        Check(home.TerminalStage==2 && !home.TerminalInput.gameObject.activeSelf &&
-                            result.Contains("Pilot !@#$% 2071") && result.Contains("\uC0C8 \uD589\uC131 \uAC1C\uCC99") &&
-                            result.Contains("\uC774\uC8FC \uAE30\uB85D") && result.Contains("\uC644\uB8CC"),"archive results show colonization and migration");
-                        break;
-                    }
-                    case 18:
-                    {
-                        var home=mission.GetComponent<P1Homecoming>();
-                        if(!home || home.TerminalStage!=2)return;
-                        home.ActionButton.onClick.Invoke();
-                        Check(home.EndingComplete,"archive result acknowledged");
-                        break;
-                    }
-                    case 19:
-                        if(!mission.GetComponent<P1Homecoming>().EndingComplete || !GameObject.Find("P1_EndingMenu"))return;
-                        Debug.Log("P1 SEQ09 archive terminal passed: player search / colonization / migration");
-                        NextEnding(P1Ending.Returned);return;
+                        Check(s.Position==s.EarthSector && (!s.AYeon || (s.X==50 && s.Y==50)) && s.Ending==P1Ending.None,
+                              "P1 stops at Earth before the ending sequence");
+                        Check(!GameObject.Find("P1_Homecoming"), "P1 archive ending must not open");
+                        Debug.Log("P1 reached Earth orbit and stopped before the ending sequence");
+                        Finish(true);return;
                     case 20:
                         if (s.AYeon)
                         {
