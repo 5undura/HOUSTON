@@ -18730,7 +18730,7 @@ MonoBehaviour:
   sectorInput: {fileID: 593916955}
   positionText: {fileID: 1316559594}
   feedbackText: {fileID: 1821373438}
-  expectedSector: C-2
+  expectedSector: B-2
   requirePhotoBeforeConfirm: 1
   externalCamera: {fileID: 667161096}
   onLocationConfirmed:

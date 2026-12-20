@@ -96,7 +96,7 @@ namespace Houston.P1
                 texture = planetA != null && i < planetA.Length ? planetA[i] : null;
                 if (texture == null) texture = generated = SiteFrame(i);
                 var info = state.Site(i);
-                note = "SITE " + (info != null ? info.label : (i + 1).ToString("00")) + " - DESCRIBE TO CONTROL";
+                note = "SITE " + (state.AYeon ? state.Position : info != null ? info.label : (i + 1).ToString("00")) + " - DESCRIBE TO CONTROL";
                 record = true;
             }
             else if (state.Stage == P1Stage.SurveyA)

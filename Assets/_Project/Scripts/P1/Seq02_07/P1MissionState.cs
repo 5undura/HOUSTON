@@ -62,7 +62,11 @@ namespace Houston.P1
         public P1MissionState(P1Scenario scenario = null)
         {
             this.scenario = scenario ?? new P1Scenario();
-            if (AYeon) fuses[1] = false;
+            if (AYeon)
+            {
+                fuses[1] = false;
+                CenterOn(2, 2);
+            }
         }
 
         public P1Stage Stage { get; private set; } = P1Stage.Location;
@@ -81,7 +85,8 @@ namespace Houston.P1
         public bool SyncArmed { get; private set; }
         public bool Committed { get; private set; }
         public int Overloads { get; private set; }
-        public bool Moving => remaining > 0 || turnRemaining > 0;
+        public bool Moving => GoHeld || remaining > 0 || turnRemaining > 0 ||
+            (AYeon && Stage == P1Stage.AutoReturn && !AtEarth);
         public bool InFlight => Stage == P1Stage.FlightToA || Stage == P1Stage.CourseCorrection ||
             (Stage == P1Stage.EmergencyRoute && !Waypoint2Done);
         public bool CanSteer => (!AYeon || !Outage) && (InFlight || Stage == P1Stage.SurveyA);
@@ -116,7 +121,7 @@ namespace Houston.P1
             {
                 switch (Stage)
                 {
-                    case P1Stage.FlightToA: return Outage ? 4 : 3;
+                    case P1Stage.FlightToA: return Outage || (AYeon && outageTriggered) ? 4 : 3;
                     case P1Stage.SurveyA: case P1Stage.CourseCorrection: return 5;
                     case P1Stage.SurveyB: return 6;
                     case P1Stage.Emergency: case P1Stage.ReturnFault: return 7;
@@ -127,16 +132,19 @@ namespace Houston.P1
             }
         }
         /// <summary>시스템 PC에 통째로 띄울 보고 (REBOOT 뒤 귀환 코드, 자동 귀환). 없으면 null.</summary>
+        public string EarthSector => AYeon ? "A-1" : "B-1";
         public string RouteReport =>
             AwaitingApproval ? "EMERGENCY ROUTE COMPLETE\nRETURN CODE: " + scenario.returnCode + "\nAWAITING CONTROL APPROVAL" :
-            Stage == P1Stage.AutoReturn ? (AtEarth ? "EARTH ORBIT B-1\nENGINE SHUTDOWN" : "RETURN AUTHORIZED\nAUTO RETURN TO B-1\nSECTOR " + sector) : null;
+            Stage == P1Stage.AutoReturn ? (AtEarth ? $"EARTH ORBIT {EarthSector}\nENGINE SHUTDOWN" : $"RETURN AUTHORIZED\nAUTO RETURN TO {EarthSector}\nSECTOR {sector}") : null;
         /// <summary>엔딩 화면 문구 (확정안 SEQ09).</summary>
         public string EndingText =>
-            Ending == P1Ending.Returned ? "MISSION HOUSTON\nPILOT RETURNED\nHABITABLE PLANET DISCOVERED\nMISSION SUCCESS" :
+            Ending == P1Ending.Returned ? (AYeon ? "EARTH RETURN CONFIRMED\nP1 EXPEDITION RECORD READY" :
+                "MISSION HOUSTON\nPILOT RETURNED\nHABITABLE PLANET DISCOVERED\nMISSION SUCCESS") :
             Ending == P1Ending.Overload ? "PILOT SIGNAL LOST" :
             Ending == P1Ending.ContactLost ? "CONTROL SIGNAL LOST" : "";
         public P1Direction Heading { get; private set; } = P1Direction.North;
-        public bool PrecisionDone => LoggedA;
+        // 관측 코드 발급과 임무 진행은 별개다. 세 지점 모두 같은 완료 표시를 사용한다.
+        public bool PrecisionDone => LoggedA || observationCode != null;
         public float PrecisionHold { get; private set; }
         public int CurrentSite
         {
@@ -154,6 +162,7 @@ namespace Houston.P1
         {
             get
             {
+                if (AYeon) return $"X {X:000}  Y {Y:000}  {Heading.ToString()[0]}";
                 float x = Stage == P1Stage.FlightToA ? beltX : col, y = Stage == P1Stage.FlightToA ? beltY : row;
                 if (remaining > 0)
                 {
@@ -166,7 +175,7 @@ namespace Houston.P1
         public bool InSurvey => Stage == P1Stage.SurveyA || Stage == P1Stage.SurveyB;
         public bool PowerLost => scenario.outageAfterFirstScan && Stage == P1Stage.SurveyA && LoggedA && !restoredA;
         public int SyncCount => Math.Max(0, (int)Math.Ceiling(scenario.countdownSeconds - elapsed));
-        public string Position => Stage == P1Stage.FlightToA ? $"{sector} / BELT ({beltX},{beltY})" : sector;
+        public string Position => !AYeon && Stage == P1Stage.FlightToA ? $"{sector} / BELT ({beltX},{beltY})" : sector;
         public string FlightStatus => Outage ? "POWER CUT" : Stage == P1Stage.AutoReturn ? "AUTO" :
             turnRemaining > 0 ? "TURNING" : Moving ? "MOVING" : CanSteer ? "READY" : "LOCKED";
         public string Fault => Stage == P1Stage.Diagnosis ? (AYeon ? "NAV BUS ERROR / MANUAL R-3" : "SEE PANEL R-3") : Outage ? "SX6543" : PowerLost ? "POWER LOST" :
@@ -188,20 +197,16 @@ namespace Houston.P1
         {
             get
             {
-                if (LoggedA)
+                if (PrecisionDone)
                 {
                     var result = Site(lastScanSite);
                     string readings = result == null ? "" :
-                        $"GRAVITY : {result.gravity}\nTEMPERATURE : {result.temperature}\nRADIATION : {result.radiation}\nSURFACE : {result.surface}\n";
-                    return "PLANET A FINAL DATA\n" + readings + "ID CODE : " + Pending(scenario.surveyCode) + "\nRELAY TO CONTROL";
+                        $"SECTOR : {Pending(result.sector)}\nGRAVITY : {result.gravity}\nTEMPERATURE : {result.temperature}\nRADIATION : {result.radiation}\nSURFACE : {result.surface}\n";
+                    return "PLANET A FINAL DATA\n" + readings + "ID CODE : " + RecordedCodeA + "\nRELAY TO CONTROL";
                 }
-                if (PrecisionHold > 0)
-                    return $"PRECISION SCAN\n{Math.Floor(PrecisionHold):0} / {ScanSeconds:0} s\nHOLD SCAN";
-                var site = Site(lastScanSite);
-                if (site == null || lastScanSite != CurrentSite) return "PLANET SURFACE SCAN\nNO DATA";
-                return "PLANET SURFACE SCAN\nSECTOR : " + Pending(site.sector) + "\nGRAVITY : " + Pending(site.gravity) +
-                    "\nTEMPERATURE : " + Pending(site.temperature) + "\nRADIATION : " + Pending(site.radiation) +
-                    "\nSURFACE : " + Pending(site.surface) + "\nSCAN COMPLETE.";
+                var site = Site(CurrentSite);
+                string sector = site != null ? site.sector : Position;
+                return "PLANET SURFACE SCAN\nSECTOR : " + Pending(sector);
             }
         }
         // 확정안 SEQ06: 행성 B F-5 촬영 → SCAN 10초 → 측정값(P2가 KE-447C/D 구분)과 식별 코드 전달
@@ -213,11 +218,9 @@ namespace Houston.P1
                 if (LoggedB)
                     return "PRECISION SCAN COMPLETE\nPLANET B FINAL DATA\n" +
                         string.Format(System.Globalization.CultureInfo.InvariantCulture,
-                            "GRAVITY : {0:0.00} G\nTEMPERATURE : {1} C\nPRESSURE : {2:0.00} atm\n", b.gravity, b.temperature, b.pressure) +
+                            "GRAVITY : {0:0.00} G\nTEMPERATURE : {1} C\nRADIATION : {2}\n", b.gravity, b.temperature, b.radiation) +
                         "ID CODE : " + Pending(scenario.planetBCode) + "\nRELAY TO CONTROL";
-                if (PrecisionHold > 0)
-                    return $"PRECISION SCAN\n{Math.Floor(PrecisionHold):0} / {ScanSeconds:0} s\nHOLD SCAN";
-                return "PLANET SURFACE SCAN\nNO DATA";
+                return "PLANET SURFACE SCAN\nSECTOR : " + Position;
             }
         }
         public string Prompt
@@ -231,7 +234,7 @@ namespace Houston.P1
                 if (Stage == P1Stage.SurveyB) return LoggedB ? "RELAY CODE, THEN MOVE TO START RETURN" : "PHOTO, THEN HOLD SCAN 10 S";
                 if (Stage == P1Stage.Emergency) return Committed ? "CONFIRM P2 LEVER READY" : "COMMIT LOADS";
                 if (Stage == P1Stage.EmergencyRoute && !Rebooted)
-                    return Waypoint2Done ? "PRESS REBOOT" : Waypoint1Done ? "WAYPOINT 02 NEXT" : "FOLLOW CONTROL WAYPOINTS";
+                    return Waypoint2Done ? "PRESS REBOOT" : AYeon ? "GRAVITY ASSIST / C-6" : Waypoint1Done ? "WAYPOINT 02 NEXT" : "FOLLOW CONTROL WAYPOINTS";
                 return "";
             }
         }
@@ -250,6 +253,7 @@ namespace Houston.P1
         public void Begin(string confirmedSector)
         {
             if (Stage != P1Stage.Location || string.IsNullOrWhiteSpace(confirmedSector)) return;
+            if (AYeon && confirmedSector != sector) return;
             sector = confirmedSector;
             Stage = P1Stage.Diagnosis;
             Message = AYeon ? "NAV BUS ERROR / MANUAL R-3" : "FLIGHT CONTROLS OFFLINE - SEE PANEL R-3";
@@ -312,6 +316,7 @@ namespace Houston.P1
         // 확정안 SEQ08: 직접 귀환 불가 → 관제가 알려 주는 경유지대로 수동 비행 (F-5에서 출발)
         private void EnterEmergencyRoute()
         {
+            if (AYeon) Hazards = 0;
             Stage = P1Stage.EmergencyRoute;
             faultLeft = 0;
             Message = "DIRECT RETURN UNAVAILABLE - MANUAL NAVIGATION";
@@ -325,7 +330,8 @@ namespace Houston.P1
             Hazards = 0;
             Waypoint1Done = Waypoint2Done = Rebooted = AtEarth = false;
             joltLeft = boostLeft = 0;
-            SetSector(6, 5);
+            if (AYeon) CenterOn(8, 7);
+            else SetSector(6, 5);
             ErrorRead = false;
             EnterEmergencyRoute();
         }
@@ -337,7 +343,7 @@ namespace Houston.P1
             Stage = P1Stage.AutoReturn;
             autoIndex = 0;
             autoWait = AutoPauseSeconds;
-            Message = "CONTROL APPROVED - AUTO RETURN TO B-1";
+            Message = "CONTROL APPROVED - AUTO RETURN TO " + EarthSector;
         }
 
         private void Shake(float power, float seconds)
@@ -356,8 +362,8 @@ namespace Houston.P1
 
         public void OperateWire(int i, int terminal)
         {
-            if (AYeon) { AYeonOperateWire(i, terminal); return; }
             if (Stage != P1Stage.Diagnosis) { Message = "WIRING LOCKED"; return; }
+            if (AYeon && !Authorized) { Message = "MAINTENANCE ID REQUIRED"; return; }
             if (!PanelPowered) { Message = "PANEL R-3 UNPOWERED"; return; }
             if (i < 0 || i >= WireCount || terminal < 0 || terminal > TerminalCount)
             { Message = "INVALID TERMINAL"; return; }
@@ -369,6 +375,8 @@ namespace Houston.P1
             Message = terminal == 0 ? $"{WireNames[i]} DISCONNECTED" : $"{WireNames[i]} -> {terminal}";
             if (WiringDone)
             {
+                // 배선 순서와 임시 연결은 자유. AYeon은 퓨즈 교체와 PC 인증까지 마쳐야 출발한다.
+                if (AYeon) { Message = "WIRING: OK"; return; }
                 Stage = P1Stage.FlightToA;
                 Message = "NAV BUS RESTORED - FLIGHT CONTROLS ONLINE";
             }
@@ -497,6 +505,7 @@ namespace Houston.P1
 
         private void Finish(P1Ending ending, string message)
         {
+            ReleaseGo();
             Ending = ending;
             Stage = P1Stage.Ending;
             SyncArmed = false;
@@ -514,7 +523,7 @@ namespace Houston.P1
 
         private static bool OffChart(int x, int y) => x < 1 || y < 1 || x > 8 || y > 8;
 
-        // 장애물 칸 또는 파손 통로 (SEQ08에서는 위험 진입으로 센다)
+        // 장애물 칸 또는 파손 통로 (지도 경계와 탐사 범위 제한은 충돌에서 제외)
         private bool Hazard(int x, int y)
         {
             if (Stage == P1Stage.FlightToA) return BeltRocks.Contains((x, y));
@@ -525,6 +534,7 @@ namespace Houston.P1
 
         private bool Blocked(int x, int y)
         {
+            if (AYeon) return OutsideMap(x, y) || IsObstacle(x, y);
             if (OffChart(x, y) || Hazard(x, y)) return true;
             return Stage == P1Stage.SurveyA && !InSurveyZone(x, y);
         }
@@ -540,8 +550,8 @@ namespace Houston.P1
 
         private void Neighbor(P1Direction dir, out int x, out int y)
         {
-            x = Stage == P1Stage.FlightToA ? beltX : col;
-            y = Stage == P1Stage.FlightToA ? beltY : row;
+            x = !AYeon && Stage == P1Stage.FlightToA ? beltX : col;
+            y = !AYeon && Stage == P1Stage.FlightToA ? beltY : row;
             switch (dir)
             {
                 case P1Direction.North: y++; break;
@@ -568,7 +578,7 @@ namespace Houston.P1
         {
             if ((Stage == P1Stage.SurveyA && LoggedA) || (Stage == P1Stage.SurveyB && LoggedB)) return;
             if (Stage == P1Stage.ReturnFault || Stage == P1Stage.AutoReturn) return;
-            if (!CanSteer) { Message = Waypoint2Done && Stage == P1Stage.EmergencyRoute ? "HOLD AT E-4 - REBOOT SYSTEM" : "FLIGHT CONTROLS LOCKED"; return; }
+            if (!CanSteer) { Message = Waypoint2Done && Stage == P1Stage.EmergencyRoute ? (AYeon ? "PRESS REBOOT" : "HOLD AT E-4 - REBOOT SYSTEM") : "FLIGHT CONTROLS LOCKED"; return; }
             if (Moving) return;
             if (Outage) { Message = "MAIN POWER CUTOFF - FAULT SX6543"; return; }
             if (dir == Heading) { Message = "HEADING " + dir.ToString().ToUpperInvariant(); return; }
@@ -590,20 +600,13 @@ namespace Houston.P1
         {
             if ((Stage == P1Stage.SurveyA && LoggedA) || (Stage == P1Stage.SurveyB && LoggedB)) return;
             if (Stage == P1Stage.ReturnFault || Stage == P1Stage.AutoReturn) return;
-            if (!CanSteer) { Message = Waypoint2Done && Stage == P1Stage.EmergencyRoute ? "HOLD AT E-4 - REBOOT SYSTEM" : "FLIGHT CONTROLS LOCKED"; return; }
+            if (!CanSteer) { Message = Waypoint2Done && Stage == P1Stage.EmergencyRoute ? (AYeon ? "PRESS REBOOT" : "HOLD AT E-4 - REBOOT SYSTEM") : "FLIGHT CONTROLS LOCKED"; return; }
+            if (AYeon) { HoldGo(dir); return; }
             if (Moving) return;
             if (Outage) { Message = "MAIN POWER CUTOFF - FAULT SX6543"; return; }
             Neighbor(dir, out int x, out int y);
             if (Stage == P1Stage.EmergencyRoute && OffChart(x, y)) { Message = "EDGE OF CHART - HOLD POSITION"; return; }
-            if (Stage == P1Stage.EmergencyRoute && Hazard(x, y))
-            {
-                // 확정안 ENDING 02: 비상 귀환 중 위험 진입 3회 → 우주선 소실
-                Hazards++;
-                Shake(.02f, 1f);
-                if (Hazards >= MaxHazards) Finish(P1Ending.Overload, "PILOT SIGNAL LOST");
-                else Message = $"HAZARD {Hazards}/{MaxHazards} - PROXIMITY ALERT - HOLD POSITION";
-                return;
-            }
+            if (Stage == P1Stage.EmergencyRoute && Hazard(x, y)) { HitObstacle(); return; }
             if (Blocked(x,y))
             {
                 if (Stage == P1Stage.FlightToA && scenario.resetBeltOnCollision)
@@ -618,6 +621,15 @@ namespace Houston.P1
             startY = Stage == P1Stage.FlightToA ? beltY : row;
             BeginMove(x, y, MoveSeconds);
             Message = "IN TRANSIT";
+        }
+
+        private void HitObstacle()
+        {
+            Hazards++;
+            if (AYeon) BeginImpact();
+            else Shake(.02f, 1f);
+            if (Hazards >= MaxHazards) Finish(P1Ending.Overload, "PILOT SIGNAL LOST");
+            else Message = $"HAZARD {Hazards}/{MaxHazards} - PROXIMITY ALERT - HOLD POSITION";
         }
 
         private void BeginMove(int x, int y, float seconds)
@@ -639,7 +651,7 @@ namespace Houston.P1
             if (!HasPhoto && CanSurveyHere) { Message = "TAKE A SITE PHOTO FIRST"; return; }
             if (Stage == P1Stage.SurveyA)
             {
-                if (LoggedA) return;
+                if (PrecisionDone) return;
                 if (CurrentSite < 0) { Message = "NO SURVEY SITE - FLY TO SITE COORDINATES"; return; }
                 Scanned = true;
                 lastScanSite = CurrentSite;
@@ -652,7 +664,7 @@ namespace Houston.P1
         }
 
         private bool CanSurveyHere => !PowerLost && !Moving &&
-            ((Stage == P1Stage.SurveyA && !LoggedA && CurrentSite >= 0) ||
+            ((Stage == P1Stage.SurveyA && !PrecisionDone && CurrentSite >= 0) ||
              (Stage == P1Stage.SurveyB && !LoggedB));
         public float ScanSeconds => scenario.precisionHoldSeconds > 0 ? scenario.precisionHoldSeconds : 10f;
         private bool scanFired;
@@ -662,7 +674,7 @@ namespace Houston.P1
             if (!InSurvey) return;
             HasPhoto = false;
             PrecisionHold = 0;
-            if ((LoggedA && Stage == P1Stage.SurveyA) || LoggedB) return;
+            if ((PrecisionDone && Stage == P1Stage.SurveyA) || LoggedB) return;
             Scanned = false;
             lastScanSite = -1;
             Message = "TAKE A SITE PHOTO FIRST";
@@ -698,14 +710,17 @@ namespace Houston.P1
                 Message = "PLANET SCAN COMPLETE - RELAY DATA AND ID CODE";
                 return;
             }
-            if (Stage != P1Stage.SurveyA || LoggedA) return;
+            if (Stage != P1Stage.SurveyA || PrecisionDone) return;
             int site = CurrentSite;
             if (site < 0) { Message = "NO SURVEY SITE - FLY TO SITE COORDINATES"; return; }
             if (!HasPhoto) { Message = "TAKE A SITE PHOTO FIRST"; return; }
-            if (scenario.precisionSite >= 0 && site != scenario.precisionSite)
+            bool primary = scenario.precisionSite < 0 || site == scenario.precisionSite;
+            if (!primary && !AYeon)
             { Message = "PRECISION SCAN FAILED - SITE NOT SUITABLE"; return; }
             lastScanSite = site;
-            LoggedA = true;
+            Scanned = true;
+            LoggedA = primary;
+            observationCode = primary ? null : Pending(Site(site).observationCode);
             Message = "PRECISION SCAN COMPLETE - RELAY ID CODE TO CONTROL";
         }
 
@@ -714,15 +729,18 @@ namespace Houston.P1
         {
             if (Stage != P1Stage.SurveyA || !LoggedA) return;
             Stage = P1Stage.CourseCorrection;
-            SetSector(4, scenario.driftToD5InsteadOfD4 ? 5 : 4);
+            if (AYeon) CenterOn(6, 6);
+            else SetSector(4, scenario.driftToD5InsteadOfD4 ? 5 : 4);
             Message = "DRIFT - CHECK DEBRIS AND REQUEST REVISED ROUTE";
             Scanned = HasPhoto = false;
         }
 
         public bool Tick(float seconds)
         {
+            if (ImpactLeft > 0) ImpactLeft = Math.Max(0, ImpactLeft - seconds);
             if (joltLeft > 0) joltLeft = Math.Max(0, joltLeft - seconds);
             if (boostLeft > 0) boostLeft = Math.Max(0, boostLeft - seconds);
+            if (AYeon && (GoHeld || Stage == P1Stage.AutoReturn)) return TickNavigation(seconds);
             if (!AYeon && Stage == P1Stage.ReturnFault && !Moving)
             {
                 faultLeft -= seconds;
@@ -745,12 +763,15 @@ namespace Houston.P1
                 if (Stage == P1Stage.FlightToA)
                 {
                     beltX = pendingX; beltY = pendingY;
-                    if (beltX == 8 && beltY == 8) { SetSector(5, 4); Stage = P1Stage.SurveyA; }
+                    if (beltX == 8 && beltY == 8)
+                    {
+                        SetSector(5, 4);
+                        Stage = P1Stage.SurveyA;
+                    }
                     else if (!outageTriggered && beltX == OutageX && beltY == OutageY)   // 확정안 SEQ04: (5,4) 첫 도착
                     {
                         outageTriggered = Outage = true;
-                        if (AYeon) BeginAYeonRecovery();
-                        else knobStage = 0;
+                        knobStage = 0;
                         Message = "MAIN POWER CUTOFF - FAULT SX6543";
                         return true;
                     }
@@ -764,7 +785,10 @@ namespace Houston.P1
                 else
                 {
                     SetSector(pendingX, pendingY);
-                    if (col == 6 && row == 5) Stage = P1Stage.SurveyB;
+                    if (col == 6 && row == 5)
+                    {
+                        Stage = P1Stage.SurveyB;
+                    }
                     if (Stage == P1Stage.SurveyA) { Scanned = HasPhoto = false; lastScanSite = -1; }
                 }
                 Message = Stage == P1Stage.SurveyA

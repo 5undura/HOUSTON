@@ -20,6 +20,9 @@ namespace Houston.P1
         Transform cam;
         Light lamp;
         AudioSource engine;
+        AudioSource impactSound;
+        AudioClip impactClip;
+        int lastImpact;
         ParticleSystem dust;
         P1Direction heading;
         int turning;                        // -1 왼쪽, 1 오른쪽, 0 회전 안 함
@@ -122,6 +125,7 @@ namespace Houston.P1
             lean += leanSpeed * dt;
 
             bool calm = HoustonSettings.ReduceMotion;
+            if (s.AYeon) UpdateImpact(s, calm);
             if (view) view.shipTilt = calm ? Vector3.zero : new Vector3(lean.x, 0f, lean.y);
             if (!calm && push > 0.001f)
             {
@@ -138,6 +142,42 @@ namespace Houston.P1
 
             Engine(dt);
             Flicker(s);
+        }
+
+        void UpdateImpact(P1MissionState s, bool calm)
+        {
+            if (lastImpact != s.ImpactSerial)
+            {
+                lastImpact = s.ImpactSerial;
+                if (!impactSound)
+                {
+                    impactSound = gameObject.AddComponent<AudioSource>();
+                    impactSound.playOnAwake = false;
+                    impactClip = P1HullDamage.MakeBang();
+                }
+                impactSound.Stop();
+                impactSound.PlayOneShot(impactClip, s.CanRetryImpact ? .95f : .78f);
+            }
+            if (!view) return;
+            if (calm || s.ImpactLeft <= 0)
+            {
+                view.impactTilt = Vector3.zero;
+                return;
+            }
+
+            // 순간적으로 고개가 꺾인 뒤 서로 다른 주기로 반동이 감쇠한다.
+            float t = P1MissionState.ImpactDuration - s.ImpactLeft;
+            float fade = s.ImpactLeft / P1MissionState.ImpactDuration;
+            float side = (lastImpact & 1) == 0 ? 1f : -1f;
+            view.impactTilt = new Vector3(
+                7f * Mathf.Cos(32f * t) + 1.5f * Mathf.Sin(77f * t),
+                side * 3.5f * Mathf.Sin(42f * t),
+                side * 5.5f * Mathf.Cos(25f * t)) * (fade * fade * (s.CanRetryImpact ? 1.3f : 1f));
+        }
+
+        void OnDestroy()
+        {
+            if (impactClip) Destroy(impactClip);
         }
 
         // 출발할 때 낮게 시작해 올라가고, 멈출 때 내려간다
